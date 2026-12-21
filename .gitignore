@@ -1,0 +1,10 @@
+*.exe
+*.pdb
+bin/
+obj/
+QA/
+.vs/
+*.user
+*.lnk
+*.url
+settings*.xml

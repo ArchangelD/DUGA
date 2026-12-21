@@ -1,0 +1,134 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows;
+
+namespace FrostLineLens {
+sealed partial class LensWindow {
+ Dictionary<int,int> CaptureWingOffsets(){
+  var all=new Dictionary<int,int>();
+  foreach(var pair in parkedWings)
+   if(pair.Key<RevealedCount&&Links(page*8+pair.Key).Count>0)all[pair.Key]=(int)Math.Round(pair.Value.Strip.Target);
+  if(activeWing>=0&&activeWing<RevealedCount&&wingStrip!=null&&Links(page*8+activeWing).Count>0)
+   all[activeWing]=(int)Math.Round(wingStrip.Target);
+  return all;
+ }
+ void RebuildWingRing(Dictionary<int,int> offsets,int selected,int animateRoot=-1){
+  RemoveWing();
+  if(offsets.Count==0)return;
+  if(!offsets.ContainsKey(selected))selected=offsets.Keys.OrderBy(i=>i).First();
+  var layouts=PlanWingRing(offsets.Keys);
+  var union=Rect.Empty;
+  foreach(var arc in layouts.Values)union.Union(WingBounds(arc));
+  for(int i=0;i<RevealedCount;i++){
+   double half=items[i].Width/2+3;
+   union.Union(new Rect(centers[i].X-half,centers[i].Y-half,2*half,2*half));
+  }
+  KeepOpenedBranchOnScreen(union);
+  foreach(var pair in layouts.OrderBy(x=>x.Key==selected?1:0).ThenBy(x=>x.Key)){
+   PaintWing(pair.Key,offsets[pair.Key],pair.Value,pair.Key==animateRoot);
+   if(pair.Key!=selected)ParkActiveWing();
+  }
+ }
+ Dictionary<int,WingArc> PlanWingRing(IEnumerable<int> openRoots){
+  var roots=openRoots.Distinct().OrderBy(i=>WingHeading(centers[i])).ToArray();
+  var result=new Dictionary<int,WingArc>();
+  if(roots.Length==0)return result;
+  if(roots.Length==1){
+   int i=roots[0];result[i]=FitWingArc(centers[i],i,Math.Min(Links(page*8+i).Count,WingPageSize),CascadeBounds());return result;
+  }
+  var headings=roots.Select(i=>WingHeading(centers[i])).ToArray();
+  var left=new double[roots.Length];var right=new double[roots.Length];
+  double size=WantedWingIconSize,stem=7.5+(layoutSize[3]-14)*.45;
+  double preferred=0,clearance=0;
+  for(int i=0;i<RevealedCount;i++)clearance=Math.Max(clearance,(centers[i]-LayoutCenter).Length+items[i].Width/2+12);
+  for(int j=0;j<roots.Length;j++){
+   int i=roots[j];
+   left[j]=Math.Min(89,HeadingGap(headings[(j+roots.Length-1)%roots.Length],headings[j])/2);
+   right[j]=Math.Min(89,HeadingGap(headings[j],headings[(j+1)%roots.Length])/2);
+   var anchor=centers[i];
+   var count=Math.Min(WingPageSize,Links(page*8+i).Count);
+   var natural=CompactWing(WingLayout(anchor,WingDirection(anchor),count,WingHalfAngle(count),size,items[i].Width/2),i);
+   preferred=Math.Max(preferred,(natural.Middle-LayoutCenter).Length);
+  }
+  var area=CascadeBounds();
+  // Fit the whole circle when the user's large settings would otherwise push sectors off the monitor.
+  if(!area.IsEmpty){
+   double room=Math.Min(area.Width,area.Height)/2-4;
+   if(preferred+stem+size>room&&size>24)size=Math.Max(24,Math.Min(size,room-clearance-stem));
+   preferred=Math.Min(preferred,room-stem-size);
+  }
+  double radius=Math.Max(clearance,preferred);
+  double orbit=radius+stem+size/2;
+  double step=2*Math.Asin(Math.Min(.99,(size+8)/(2*orbit)))*180/Math.PI;
+  for(int j=0;j<roots.Length;j++){
+   int i=roots[j];double span=left[j]+right[j];
+   int capacity=Math.Max(1,1+(int)Math.Floor(Math.Max(0,span-step)/step));
+   int visible=Math.Min(Math.Min(WingPageSize,capacity),Links(page*8+i).Count);
+   double iconHalf=(visible-1)*step/2;
+   double from=-left[j]+step/2+iconHalf,to=right[j]-step/2-iconHalf;
+   double middle=from<=to?Math.Max(from,Math.Min(0,to)):(right[j]-left[j])/2;
+   double first=middle-iconHalf,last=middle+iconHalf;
+   // A boundary shared with another open group stays exact. Free ends stop by their icons.
+   double railLeft=left[j]<89?left[j]:Math.Min(left[j],Math.Max(5,-first+step/2));
+   double railRight=right[j]<89?right[j]:Math.Min(right[j],Math.Max(5,last+step/2));
+   result[i]=new WingArc(LayoutCenter,WingDirection(centers[i]),visible,orbit,89,size,stem,railLeft,railRight,first,last);
+  }
+  return result;
+ }
+ static double WingHeading(Point point){
+  var ray=point-LayoutCenter;return Math.Atan2(ray.Y,ray.X)*180/Math.PI;
+ }
+ static double HeadingGap(double from,double to){return (to-from+360)%360;}
+ void CloseRingGroup(int root){
+  var offsets=CaptureWingOffsets();if(!offsets.Remove(root))return;
+  RebuildWingRing(offsets,activeWing);
+ }
+ void ReflowVisibleRing(int preferredRoot){
+  RebuildWingRing(CaptureWingOffsets(),preferredRoot);
+ }
+ void TestCommonRing(string file){
+  var keep=parallelArcs;var count=targets.Count;var originals=new List<Branch[]>();
+  try{
+   Collapse();SetOpen(true);parallelArcs=true;
+   while(targets.Count<8){targets.Add("notepad.exe");labels.Add("Other group");}
+   RefreshPage();SetMore(true);
+   for(int root=0;root<8;root++){
+    var itemsForRoot=Links(root);originals.Add(itemsForRoot.ToArray());itemsForRoot.Clear();
+    for(int j=0;j<(root==0?2:24);j++)itemsForRoot.Add(new Branch("Ring "+root+" "+j,(j%2==0?"explorer.exe":"notepad.exe")));
+   }
+   ShowWing(3);ShowWing(0);
+   var left=parkedWings[3].Strip.Arc;var upper=wingStrip.Arc;
+   Check(left.Center==LayoutCenter&&upper.Center==LayoutCenter&&Math.Abs(left.Radius-upper.Radius)<.001&&
+    (left.End-upper.Start).Length<.01,"upper and left arcs join on the same circle");
+   SaveSettingsPreview(file,"-AlignedPair",new Rect(FrameX+W/2-280,FrameY+H/2-280,560,550));
+   for(int root=0;root<8;root++)if(root!=0&&root!=3)ShowWing(root);
+   var all=parkedWings.Select(x=>x.Value.Strip.Arc).Concat(new[]{wingStrip.Arc}).OrderBy(a=>WingHeading(a.Middle)).ToArray();
+   Check(all.Length==8&&all.All(a=>a.Center==LayoutCenter&&Math.Abs(a.Radius-all[0].Radius)<.001),"all eight groups share center and radius");
+   for(int i=0;i<all.Length;i++){
+    var a=all[i];var b=all[(i+1)%all.Length];
+    Check((a.End-b.Start).Length<.01,"adjacent sectors meet including the wraparound");
+    Check((a.Icon(a.Count-1)-b.Icon(0)).Length>=a.IconSize+2,"icon hit targets do not overlap across sectors");
+   }
+   Check(ApplyNativeMask(),"all visible bands can be masked together");
+   foreach(var root in CaptureWingOffsets().Keys){
+    var strip=root==activeWing?wingStrip:parkedWings[root].Strip;if(strip.Max==0)continue;
+    var axis=strip.Arc.Axis;var outer=strip.Arc.Center+axis*(WingBandOuter(strip.Arc)-4);
+    Check(WingAt(outer)==root&&NativeIncludes(outer),"full-band wheel hit is routed to its own sector "+root);
+   }
+   var adjacent=parkedWings[0].Strip;
+   int selected=activeWing;ScrollWingBy(selected,2);
+   Check(wingStrip.Offset==2&&adjacent.Offset==0&&parkedWings.Count==7,"scrolling one sector does not move its neighbors");
+   CloseRingGroup(2);Check(parkedWings.Count==6&&wingStrip.Offset==2,"closing a group leaves the others and retains scroll position");
+   ShowWing(2);
+   hint.Visibility=Visibility.Collapsed;
+   SaveSettingsPreview(file,"-AlignedRing",new Rect(FrameX+W/2-280,FrameY+H/2-280,560,560));
+   SetMore(false);Check(parkedWings.Count==3&&activeWing<4&&wingStrip.Arc.Center==LayoutCenter,"hiding more shortcuts reshapes the remaining four sectors");
+  }finally{
+   RemoveWing();
+   for(int i=0;i<originals.Count;i++){Links(i).Clear();Links(i).AddRange(originals[i]);}
+   targets.RemoveRange(count,targets.Count-count);labels.RemoveRange(count,labels.Count-count);
+   parallelArcs=keep;Collapse();RefreshPage();
+  }
+ }
+}}
