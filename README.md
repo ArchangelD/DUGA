@@ -2,19 +2,26 @@
 
 [Русский](README.ru.md) · [Quick start](docs/quick-start.md)
 
-DUGA is a portable radial shortcut launcher for Windows. Open the orb to launch a favorite or browse files, folders, and apps on up to three rings.
+DUGA is a radial shortcut launcher for Windows. Open the orb to launch a favorite or browse files, folders, and apps on up to three rings.
 
 ![DUGA unfolding its three rings](docs/screenshots/DUGA-reveal.gif)
 
 [View the full third-ring screenshot](docs/screenshots/third-ring.png)
 
-## Get started
+## Download and get started
 
-1. Download `DUGA.exe` and `SHA256.txt` from **Releases**. See [Quick start](docs/quick-start.md) to verify the download.
-2. Run `DUGA.exe`. No installer is needed. If the orb is hidden, click DUGA’s system tray icon.
-3. Drop a file, folder, or shortcut onto a launcher icon, or open **Manage shortcuts → Import from desktop** to bring over shortcuts in batches.
+Choose a package from [Releases](https://github.com/ArchangelD/DUGA/releases):
 
-DUGA has been tested on Windows 11. The release executable is unsigned.
+| Package | Use |
+| --- | --- |
+| `DUGA-Setup-2.47.exe` | Recommended for regular use: installs for the current Windows user, adds Start menu shortcuts and an Installed apps entry. |
+| `DUGA.exe` | Portable version: run directly, without installation. |
+
+Both contain the same DUGA 2.47 application. The matching checksums are `SHA256-Setup.txt` and `SHA256.txt`. See [Quick start](docs/quick-start.md).
+
+Exit any running DUGA from its tray before installing or switching versions. After launch, drop a file, folder or shortcut onto a launcher icon, or open **Manage shortcuts → Import from desktop** for batch import. The installer preserves settings and shortcuts when updating or uninstalling.
+
+Installation, reinstall, uninstall and the installed application self-test have passed on Windows 11. Both executables are unsigned.
 
 ## What you can do
 
@@ -37,5 +44,7 @@ On Windows, open PowerShell in the repository folder and run:
 
 The script uses the 64-bit Windows .NET Framework compiler and WPF assemblies. It produces `DUGA.build.exe`; no external NuGet packages are needed.
 
-Demo screenshots use synthetic data. Windows and third-party application icons remain the property of their respective owners.
+To build the installer after building the application, install NSIS 3.11 and run `.\build-installer.ps1 -AppExe .\DUGA.build.exe` (pass `-MakeNSIS` if NSIS is not on PATH).
+
+Demo screenshots and animation use synthetic data. Windows and third-party application icons remain the property of their respective owners.
 
