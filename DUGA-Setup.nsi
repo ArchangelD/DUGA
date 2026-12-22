@@ -2,12 +2,14 @@ Unicode true
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
 !include "WinVer.nsh"
+!include "FileFunc.nsh"
+!include "Sections.nsh"
 
 !ifndef VERSION
-!define VERSION "2.47"
+!define VERSION "2.48"
 !endif
 !ifndef VERSION_FULL
-!define VERSION_FULL "2.47.0.0"
+!define VERSION_FULL "2.48.0.0"
 !endif
 !ifndef APP_EXE
 !define APP_EXE "DUGA.build.exe"
@@ -16,13 +18,14 @@ Unicode true
 !define APP_ICON "DUGA-Orb.ico"
 !endif
 !ifndef OUTPUT_EXE
-!define OUTPUT_EXE "DUGA-Setup-${VERSION}.exe"
+!define OUTPUT_EXE "DUGA-Setup-Core-${VERSION}.exe"
 !endif
 
 Name "DUGA ${VERSION}"
 OutFile "${OUTPUT_EXE}"
 InstallDir "$LOCALAPPDATA\Programs\DUGA"
 RequestExecutionLevel user
+ManifestDPIAware true
 SetCompressor /SOLID lzma
 VIProductVersion "${VERSION_FULL}"
 VIAddVersionKey /LANG=1033 "ProductName" "DUGA"
@@ -77,13 +80,7 @@ LangString WrongPath ${LANG_RUSSIAN} "Запустите удаление из �
   ${EndIf}
 !macroend
 
-Function .onInit
-  SetShellVarContext current
-  ; Fixed per-user folder; never write to arbitrary paths via /D.
-  StrCpy $INSTDIR "$LOCALAPPDATA\Programs\DUGA"
-  !insertmacro MUI_LANGDLL_DISPLAY
-  !insertmacro CheckClosed
-FunctionEnd
+
 
 Section "$(CoreName)" SEC_CORE
   SectionIn RO
@@ -124,6 +121,18 @@ Section /o "$(DesktopName)" SEC_DESKTOP
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "DesktopLinkCreated" 1
 desktop_done:
 SectionEnd
+
+Function .onInit
+  SetShellVarContext current
+  StrCpy $INSTDIR "$LOCALAPPDATA\Programs\DUGA"
+  !insertmacro CheckClosed
+  !insertmacro MUI_LANGDLL_DISPLAY
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "/DESKTOP" $R1
+  IfErrors +2
+    SectionSetFlags ${SEC_DESKTOP} ${SF_SELECTED}
+FunctionEnd
 
 Function un.onInit
   SetShellVarContext current
