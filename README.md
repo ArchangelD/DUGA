@@ -4,7 +4,9 @@
 
 DUGA is a portable radial shortcut launcher for Windows. Open the orb to launch a favorite or browse files, folders, and apps on up to three rings.
 
-![DUGA with a folder open on the third ring](docs/screenshots/third-ring.png)
+![DUGA unfolding its three rings](docs/screenshots/DUGA-reveal.gif)
+
+[View the full third-ring screenshot](docs/screenshots/third-ring.png)
 
 ## Get started
 
@@ -36,3 +38,4 @@ On Windows, open PowerShell in the repository folder and run:
 The script uses the 64-bit Windows .NET Framework compiler and WPF assemblies. It produces `DUGA.build.exe`; no external NuGet packages are needed.
 
 Demo screenshots use synthetic data. Windows and third-party application icons remain the property of their respective owners.
+
