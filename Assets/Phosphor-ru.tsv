@@ -1,0 +1,738 @@
+arrows	стрелки направление навигация
+brands	бренды марки логотипы
+commerce	торговля магазин покупки
+communications	общение сообщения связь
+design	дизайн графика творчество
+technology & development	технологии разработка программирование
+editor	редактор редактирование текст
+finances	финансы деньги
+games	игры развлечения
+health & wellness	здоровье медицина
+maps & travel	карты путешествия транспорт
+media	медиа мультимедиа
+nature	природа растения животные
+objects	предметы вещи
+office	офис работа
+people	люди человек
+system	система устройства
+weather	погода
+arrow	стрелка стрелки
+logo	логотип бренд марка
+circle	круг окружность круглый
+up	вверх
+right	вправо направо правый
+down	вниз
+left	влево налево левый
+file	файл документ
+square	квадрат квадратный
+slash	перечёркнутый выключить отключить
+text	текст надпись шрифт
+line	линия
+number	число номер цифра
+plus	плюс добавить
+vertical	вертикальный
+caret	стрелка шеврон указатель
+user	пользователь профиль человек
+x	крестик закрыть
+hand	рука ладонь жест
+battery	батарея аккумулятор заряд
+align	выравнивание выровнять
+chat	чат сообщение беседа
+cloud	облако облачный
+folder	папка каталог проводник
+horizontal	горизонтальный
+dots	точки меню
+currency	валюта деньги
+open	открыть открытый
+minus	минус убрать
+speaker	динамик звук громкость колонка
+person	человек
+chart	диаграмма график статистика
+smiley	смайлик эмоция эмодзи
+calendar	календарь дата
+check	галочка подтвердить готово
+star	звезда избранное
+lock	замок блокировка закрыть
+list	список
+pin	булавка метка закрепить
+phone	телефон звонок трубка
+bend	изгиб поворот
+double	двойной
+high	высокий
+warning	внимание предупреждение опасность
+bell	колокол звонок уведомление
+camera	камера фотоаппарат фото фотография
+pencil	карандаш изменить правка рисовать
+medium	средний
+low	низкий
+heart	сердце нравится
+cell	сотовая связь
+signal	сигнал
+half	половина
+device	устройство
+hourglass	песочные часы таймер
+map	карта местоположение
+shield	щит защита безопасность
+book	книга читать
+dashed	пунктир
+globe	глобус мир интернет
+google	гугл гуглдиск
+selection	выделение выбор
+airplane	самолёт авиация перелёт
+clockwise	по часовой стрелке
+ball	мяч шар
+car	машина автомобиль транспорт
+clock	часы время
+dice	кубик кости игра
+glass	стекло стакан
+gender	пол гендер
+git	гит разработка репозиторий
+link	ссылка цепочка
+mouse	мышь мышка
+music	музыка аудио ноты мелодия
+wifi	вайфай вай фай беспроводной сеть
+bottom	низ нижний
+center	центр середина
+split	разделить ветвление
+bag	сумка пакет
+teardrop	капля
+code	код программирование разработка
+drop	капля вода
+magnifying	лупа поиск найти
+video	видео видеозапись
+flag	флаг отметка
+gear	шестерёнка настройки параметры
+play	воспроизвести играть пуск проигрыватель
+microsoft	майкрософт
+note	заметка запись нота
+paint	краска рисование
+seal	печать
+stack	стопка слои
+tree	дерево ветви
+traffic	трафик светофор дорога
+charging	зарядка питание
+bluetooth	блютуз блютус беспроводной
+brackets	скобки
+tower	башня
+lightning	молния электричество
+sun	солнце свет яркость
+columns	столбцы колонки
+card	карта карточка
+click	щелчок клик
+mobile	мобильный смартфон
+envelope	конверт письмо почта
+eye	глаз видимость показать
+forward	вперёд
+image	изображение картинка фото фотография
+film	кино фильм плёнка видео
+fire	огонь пламя
+funnel	воронка фильтр
+key	ключ доступ
+notes	заметки записи
+network	сеть подключение
+paper	бумага лист
+pause	пауза приостановить
+push	нажать
+shopping	покупки магазин
+skip	пропустить перейти
+suitcase	чемодан багаж
+thermometer	термометр температура
+wave	волна
+top	верх верхний
+equals	равно
+article	статья документ газета
+baseball	бейсбол
+empty	пустой
+full	полный
+bookmark	закладка избранное
+box	коробка упаковка
+bug	жук ошибка отладка
+building	здание дом
+blank	пустой
+dot	точка
+chalkboard	школьная доска
+chats	чаты сообщения
+hat	шляпа шапка
+circles	круги
+moon	луна ночь
+compass	компас навигация
+corners	углы
+crown	корона
+cube	куб объём
+dollar	доллар деньги
+cursor	курсор указатель
+tablet	планшет
+outline	контур
+mask	маска
+truck	грузовик
+back	назад
+flower	цветок
+gps	геолокация навигация
+hard	жёсткий
+house	дом главная домой
+letter	буква письмо
+microphone	микрофон голос запись звук
+monitor	монитор дисплей экран компьютер
+plant	растение
+brush	кисть рисование
+plane	самолёт
+pen	ручка перо
+question	вопрос помощь
+rectangle	прямоугольник
+rows	строки
+share	поделиться отправить
+shuffle	перемешать случайный
+sign	знак
+spinner	загрузка ожидание
+tag	тег метка ярлык
+train	поезд железная дорога
+tray	лоток трей
+triangle	треугольник
+users	люди пользователи группа
+address	адрес контакты
+tabs	вкладки
+control	управление
+anchor	якорь
+app	приложение программа
+window	окно
+apple	яблоко эпл
+podcasts	подкасты
+archive	архив
+arc	дуга
+merge	объединить слияние
+asterisk	звёздочка
+baby	ребёнок младенец
+bank	банк финансы
+helmet	шлем
+basketball	баскетбол
+beer	пиво
+bottle	бутылка
+ringing	звонок звонит
+connected	подключено
+bookmarks	закладки
+bowl	миска чаша
+briefcase	портфель работа
+call	вызов звонок
+rotate	вращать поворот
+cards	карты карточки
+chair	стул кресло
+pie	круговая
+slice	сектор срез
+clipboard	буфер обмена
+closed	закрытый
+coffee	кофе чашка
+coin	монета
+coins	монеты деньги
+copy	копия копировать
+cross	крест
+crosshair	прицел
+focus	фокус
+desktop	рабочий стол компьютер пк
+diamond	ромб бриллиант
+door	дверь вход
+download	скачать загрузка скачивание
+ear	ухо слух
+egg	яйцо
+eject	извлечь
+mark	отметка
+exclude	исключить
+eyedropper	пипетка
+eyes	глаза
+faders	регуляторы микшер настройки
+fast	быстрый
+fingerprint	отпечаток пальца защита
+first	первый
+aid	помощь медицина
+fish	рыба
+banner	баннер флаг
+flip	отразить перевернуть
+floppy	дискета сохранить
+disk	диск накопитель
+football	футбол
+fork	вилка ветвление
+knife	нож
+gas	бензин заправка газ
+gitlab	гитлаб
+drive	диск накопитель привод
+grid	сетка плитки
+palm	ладонь
+swipe	свайп жест
+hands	руки
+hash	решётка хеш
+highlighter	маркер
+identification	удостоверение личность
+images	изображения картинки фотографии
+ladder	лестница
+lamp	лампа
+lego	лего
+lightbulb	лампочка идея свет
+magnet	магнит
+sad	грустный
+medal	медаль награда
+megaphone	мегафон
+money	деньги
+scroll	свиток прокрутка
+newspaper	газета новости
+octagon	восьмиугольник
+orange	апельсин оранжевый
+paperclip	скрепка вложение
+nib	перо
+ruler	линейка
+percent	процент
+table	таблица
+picture	картинка картина
+wrench	гаечный ключ инструмент ремонт
+plug	вилка штекер питание
+plugs	вилки штекеры
+presentation	презентация слайды
+projector	проектор
+screen	экран дисплей
+radio	радио связь
+rainbow	радуга
+receipt	чек квитанция
+record	запись записать
+repeat	повтор зациклить
+rewind	перемотка назад
+horizon	горизонт
+rocket	ракета запуск
+rss	лента новости
+scan	сканировать сканер
+shirt	рубашка
+cart	тележка корзина покупки
+sidebar	боковая панель
+sliders	ползунки настройки регуляторы
+sticker	наклейка стикер
+sneaker	кроссовок
+solar	солнечный
+sort	сортировать сортировка
+stop	стоп остановить
+subtitles	субтитры
+subtract	вычесть
+television	телевизор тв
+terminal	терминал консоль командная строка
+underline	подчёркивание
+thumbs	палец оценка
+toggle	переключатель
+trash	корзина мусор удалить
+trend	тренд
+umbrella	зонт дождь
+upload	выгрузить отправить
+vector	вектор
+waveform	волна звук осциллограмма
+webcam	веб-камера вебкамера видео
+wheelchair	инвалидная коляска доступность
+acorn	жёлудь
+air	воздух
+flight	полёт рейс
+alarm	будильник сигнал тревога
+android	андроид
+aperture	диафрагма фотография
+store	магазин
+armchair	кресло
+atom	атом наука
+backpack	рюкзак
+backspace	стереть удалить
+balloon	воздушный шар
+barcode	штрихкод штрих-код
+basket	корзина
+bed	кровать сон
+bicycle	велосипед
+binoculars	бинокль
+bird	птица
+blueprint	чертёж
+boat	лодка
+books	книги библиотека
+boot	ботинок
+brain	мозг интеллект
+bread	хлеб
+bridge	мост
+broadcast	радиовещание эфир
+broom	метла очистить
+browser	браузер интернет
+browsers	браузеры окна
+bus	автобус
+butterfly	бабочка
+cable	кабель провод
+calculator	калькулятор расчёт
+cash	наличные деньги
+cassette	кассета
+cat	кот кошка
+certificate	сертификат
+teacher	учитель
+city	город
+codepen	кодпен
+cpu	процессор компьютер
+database	база данных
+flask	колба лаборатория химия
+test	тест испытание
+tube	пробирка трубка
+microscope	микроскоп лаборатория
+dna	днк
+dropper	пипетка
+keyboard	клавиатура
+headphones	наушники звук
+headset	гарнитура наушники
+laptop	ноутбук компьютер
+printer	принтер печать
+game	игра игровой
+controller	геймпад контроллер джойстик
+joystick	джойстик игры
+palette	палитра краски цвет
+paintbrush	кисть рисование
+robot	робот автоматизация
+magnifying-glass	лупа поиск найти поискать
+folder-open	открытая папка открыть каталог
+folder-simple	простая папка каталог
+house-simple	домой домашняя страница
+music-notes	музыка аудиоплеер проигрыватель
+music-note	нота музыка песня
+film-strip	киноплёнка видео фильм кино
+image-square	изображение фотография фото картинка
+gear-six	настройки параметры шестерёнка
+trash-simple	удалить корзина
+file-pdf	документ пдф
+file-doc	документ ворд
+file-xls	таблица эксель
+file-zip	архив зип
+file-code	файл кода исходный
+address-book	адресная книга контакты
+first-aid-kit	аптечка первая помощь
+floppy-disk	сохранить дискета
+hard-drive	жёсткий диск накопитель
+hard-drives	жёсткие диски накопители сервер
+test-tube	пробирка лаборатория
+game-controller	геймпад джойстик игры
+windows-logo	виндовс окна система
+github-logo	гитхаб проекты код
+youtube-logo	ютуб видео
+telegram-logo	телеграм телега
+discord-logo	дискорд общение
+spotify-logo	спотифай музыка
+paint-brush	кисть краски рисование
+google-drive-logo	гугл диск облако
+folder-plus	создать папку
+shopping-cart	корзина покупок
+camera-rotate	поворот камеры
+eye-closed	закрытый глаз скрыть
+circles-three	три круга
+clipboard-text	буфер обмена
+lifebuoy	спасательный круг помощь
+snowflake	снежинка снег зима
+sneakers	кроссовки обувь
+hound	собака
+dog	собака
+paw	лапа след
+horse	лошадь
+tree-evergreen	ель ёлка
+train-regional	электричка поезд
+rain	дождь
+snow	снег
+wind	ветер
+rainbow-cloud	радуга облако
+guitar	гитара
+piano-keys	пианино клавиши
+headlights	фары освещение
+usb	юсб разъем
+light	свет освещение
+cube-transparent	прозрачный куб объёмная графика
+airplay	трансляция экран эйрплей
+alien	инопланетянин пришелец
+ambulance	скорая помощь машина медицина
+angle	угол
+asclepius	жезл асклепия медицина
+at	собака почта адрес
+avocado	авокадо
+axe	топор
+bandaids	пластыри пластырь
+barbell	штанга спорт
+barn	амбар сарай
+barricade	барьер ограждение
+bathtub	ванна
+beanie	шапка
+belt	ремень пояс
+bezier-curve	кривая безье вектор
+binary	двоичный код
+biohazard	биологическая опасность
+bomb	бомба
+bone	кость
+boules	петанк шары
+boxing-glove	бокс перчатка
+brandy	бренди бокал
+buildings	здания город
+bulldozer	бульдозер
+cactus	кактус
+cake	торт праздник
+campfire	костёр огонь
+cardholder	картхолдер визитница
+carrot	морковь
+castle-turret	замок крепость башня
+champagne	шампанское
+checkerboard	шахматная доска прозрачность
+checks	галочки подтверждение
+cheers	тост бокалы
+cheese	сыр
+cherries	вишни черешня
+church	церковь храм
+cigarette	сигарета
+circuitry	электронная схема плата
+clover	клевер
+club	трефы масть
+coat-hanger	вешалка
+command	команда клавиша
+confetti	конфетти праздник
+contactless-payment	бесконтактная оплата
+cookie	печенье куки
+cooking-pot	кастрюля кухня
+copyleft	копилефт лицензия
+copyright	авторское право копирайт
+couch	диван
+cow	корова
+crane	подъёмный кран
+cricket	крикет
+crop	обрезка кадрировать обрезать
+cylinder	цилиндр
+desk	письменный стол
+detective	детектив сыщик
+devices	устройства электроника
+diamonds-four	четыре ромба
+disc	диск компакт-диск музыка
+divide	разделить деление
+dress	платье
+dresser	комод
+drone	дрон квадрокоптер
+elevator	лифт
+engine	двигатель мотор
+equalizer	эквалайзер звук аудио
+eraser	ластик стирательная резинка
+exam	экзамен тест проверка
+export	экспорт выгрузить
+eyeglasses	очки зрение
+factory	фабрика завод
+fallout-shelter	укрытие убежище
+fan	вентилятор охлаждение
+farm	ферма
+feather	перо
+files	файлы документы
+finn-the-human	финн человек время приключений
+flame	пламя огонь
+flashlight	фонарик фонарь
+flying-saucer	летающая тарелка нло
+folders	папки каталоги
+footprints	следы отпечатки ног
+four-k	четыре ка видео разрешение 4к
+function	функция формула
+garage	гараж
+gauge	датчик шкала измерение
+gavel	судейский молоток
+ghost	призрак
+gif	гиф гифка анимация
+gift	подарок
+goggles	защитные очки
+golf	гольф
+gradient	градиент переход цвета
+graduation-cap	академическая шапочка выпуск образование
+grains	зерно колос злаки
+graph	граф связи график
+greater-than	больше
+greater-than-or-equal	больше или равно
+hair-dryer	фен
+hamburger	гамбургер бургер
+hammer	молоток
+handbag	сумка
+handbag-simple	простая сумка
+handshake	рукопожатие договор
+head-circuit	мозг нейросеть интеллект
+heartbeat	сердцебиение пульс
+hexagon	шестиугольник
+hockey	хоккей
+hoodie	худи толстовка
+hospital	больница медицина
+hurricane	ураган
+ice-cream	мороженое
+infinity	бесконечность
+info	информация справка инфо
+intersect	пересечение
+intersect-three	тройное пересечение
+intersection	перекрёсток пересечение
+invoice	счёт накладная
+island	остров
+jar	банка
+jar-label	банка с этикеткой
+jeep	джип внедорожник
+kanban	канбан доска задачи
+keyhole	замочная скважина
+lasso	лассо выделение
+layout	макет компоновка разметка
+leaf	лист растение
+lectern	кафедра трибуна
+less-than	меньше
+less-than-or-equal	меньше или равно
+lighthouse	маяк
+lockers	шкафчики
+log	бревно древесина
+magic-wand	волшебная палочка эффекты
+mailbox	почтовый ящик
+martini	мартини бокал
+math-operations	математика операции арифметика
+member-of	принадлежит множеству
+memory	память оперативная озу
+meteor	метеор
+metronome	метроном ритм
+moped	мопед
+moped-front	мопед спереди
+mosque	мечеть
+motorcycle	мотоцикл
+mountains	горы природа
+needle	игла
+not-member-of	не принадлежит множеству
+not-subset-of	не подмножество
+not-superset-of	не надмножество
+notches	насечки
+notebook	блокнот тетрадь записи
+notepad	блокнот заметки записная книжка
+notification	уведомление оповещение
+numpad	цифровая клавиатура
+nut	гайка
+onigiri	онигири еда
+option	клавиша опция
+oven	духовка печь
+package	пакет посылка упаковка
+panorama	панорама
+pants	брюки штаны
+parachute	парашют
+paragraph	абзац параграф текст
+parallelogram	параллелограмм
+park	парк
+password	пароль доступ
+path	путь контур
+peace	мир пацифик
+pentagon	пятиугольник
+pentagram	пентаграмма
+pepper	перец
+perspective	перспектива
+pi	число пи
+pill	таблетка лекарство
+ping-pong	пинг-понг настольный теннис
+pinwheel	вертушка
+pipe	труба
+pizza	пицца
+placeholder	заполнитель заглушка
+planet	планета космос
+playlist	плейлист список воспроизведения музыка
+poker-chip	покер фишка
+polygon	многоугольник полигон
+popcorn	попкорн кино
+popsicle	эскимо мороженое
+power	питание выключение включение
+prescription	рецепт лекарство
+prohibit	запрет запрещено
+prohibit-inset	запрет запрещено
+pulse	пульс сигнал кардиограмма
+puzzle-piece	пазл расширение плагин
+queue	очередь
+quotes	кавычки цитата
+rabbit	кролик заяц
+racquet	ракетка теннис
+radical	корень радикал
+radioactive	радиация радиоактивность
+ranking	рейтинг места
+recycle	переработка
+resize	изменить размер масштаб
+rug	ковёр
+sailboat	парусник яхта
+scales	весы баланс
+scissors	ножницы вырезать
+scooter	самокат
+screencast	трансляция экрана скринкаст
+screwdriver	отвёртка инструмент
+scribble	каракули эскиз
+scribble-loop	петля росчерк
+seat	сиденье
+seatbelt	ремень безопасности
+shapes	фигуры формы
+shipping-container	грузовой контейнер
+shovel	лопата
+shower	душ
+shrimp	креветка
+sigma	сигма сумма
+signature	подпись
+signpost	указатель дорога
+siren	сирена тревога
+skull	череп
+slideshow	слайд-шоу презентация
+sock	носок
+spade	пики масть
+sparkle	искра сияние блеск
+speedometer	спидометр скорость
+sphere	сфера шар
+spiral	спираль
+squares-four	четыре квадрата плитки
+stairs	лестница ступени
+stamp	штамп печать
+standard-definition	стандартное разрешение видео
+steering-wheel	руль
+steps	шаги ступени
+stethoscope	стетоскоп врач медицина
+stool	табурет
+storefront	витрина магазин
+strategy	стратегия план
+student	студент учащийся
+subset-of	подмножество
+subset-proper-of	собственное подмножество
+subway	метро
+sunglasses	солнцезащитные очки
+superset-of	надмножество
+superset-proper-of	собственное надмножество
+swap	поменять обмен
+swatches	образцы цветов палитра
+swimming-pool	бассейн
+sword	меч
+synagogue	синагога
+syringe	шприц инъекция
+target	цель мишень
+taxi	такси
+tent	палатка
+textbox	текстовое поле
+three-d	три дэ 3д объём
+ticket	билет талон
+tilde	тильда
+timer	таймер секундомер
+tip-jar	банка для чаевых
+tipi	типи вигвам
+tire	шина покрышка
+toilet	туалет
+toolbox	ящик с инструментами
+tooth	зуб
+tornado	торнадо смерч
+tote	сумка шопер
+tote-simple	сумка шопер
+towel	полотенце
+tractor	трактор
+trademark	товарный знак
+trademark-registered	зарегистрированный товарный знак
+tram	трамвай
+translate	перевод переводчик язык
+treasure-chest	сундук сокровища
+trolley	тележка
+trophy	кубок трофей победа
+union	объединение
+unite	объединить
+van	фургон
+vault	сейф хранилище
+vibrate	вибрация
+vignette	виньетка
+virtual-reality	виртуальная реальность очки
+virus	вирус
+visor	козырёк
+voicemail	голосовая почта
+volleyball	волейбол
+wall	стена
+wallet	кошелёк
+warehouse	склад
+washing-machine	стиральная машина
+watch	наручные часы
+waves	волны
+windmill	ветряная мельница
+wine	вино
+yarn	пряжа клубок
+yin-yang	инь ян гармония
