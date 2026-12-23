@@ -1,21 +1,27 @@
-# Quick start
+# Quick start / DUGA 2.74
 
-[Русский](quick-start.ru.md) · [Project overview](../README.md)
+[Русский](quick-start.ru.md) · [Overview](../README.md)
 
 ## Install or run portable
 
-1. Download either **DUGA-Setup-2.48.exe** (installer) and **SHA256-Setup.txt**, or **DUGA.exe** (portable) and **SHA256.txt**, from the [DUGA releases](https://github.com/ArchangelD/DUGA/releases).
-2. In PowerShell, run `Get-FileHash .\DUGA-Setup-2.48.exe -Algorithm SHA256` or `Get-FileHash .\DUGA.exe -Algorithm SHA256` and compare against the matching checksum. A checksum confirms the listed bytes, not who authored them.
-3. Exit an older DUGA using the tray. Run the installer (no administrator rights required), or directly run the portable EXE. The installer adds Start menu shortcuts, an Installed apps entry and an optional desktop shortcut.
-4. Launch DUGA. To start it with Windows, enable startup from DUGA’s tray or settings. Uninstall the installed version through Windows Settings → Apps → Installed apps. Your configuration and shortcuts remain.
+1. Download the [dark installer](https://github.com/ArchangelD/DUGA/releases/download/v2.74/DUGA-Setup-2.74.exe) or [portable EXE](https://github.com/ArchangelD/DUGA/releases/download/v2.74/DUGA.exe), plus [SHA256.txt](https://github.com/ArchangelD/DUGA/releases/download/v2.74/SHA256.txt).
+2. In PowerShell, check the hash of the file you downloaded:
+   ```powershell
+   Get-FileHash .\DUGA-Setup-2.74.exe -Algorithm SHA256
+   # Or, for portable:
+   Get-FileHash .\DUGA.exe -Algorithm SHA256
+   ```
+   Compare the hash with the corresponding filename in `SHA256.txt`. A checksum verifies file contents, not publisher identity. The executables are unsigned.
+3. Exit the previous DUGA via its tray menu. Start the installer or directly run the portable EXE. The installer adds Start menu shortcuts, an Installed apps entry and an optional desktop shortcut, without administrative rights.
+4. Use the tray menu to start DUGA with Windows or manage independent widgets across monitors. To uninstall, use Windows **Settings → Apps → Installed apps**. Your configuration and shortcut archive are stored separately. Export a backup before updating or uninstalling, if you want an additional copy.
 
-## Organize shortcuts
+## Organize shortcuts and appearance
 
-- Right-click the orb to open settings. Left-click the tray icon to show DUGA again.
-- To make a third ring, open a group and drop a file or folder from File Explorer onto a shortcut on the second ring. Click that parent shortcut to open or close its third ring.
-- Use the wheel over the ring you want to move. A visible arc can also be dragged to scroll where supported.
-- Right-click a shortcut and choose **Add to favorites** to pin it below the orb.
-- Press `Ctrl+Shift+F10` to search. In **Manage shortcuts**, use **Import from desktop** for batches or **Broken shortcuts** to relink local targets.
+- Right-click the orb to open settings. Left-click the tray icon to show DUGA.
+- Drop files or folders from File Explorer onto a second-ring shortcut to create a third-level group. Click its parent shortcut to open or close it.
+- Scroll the ring you wish to browse. Where supported, drag its arc to scroll.
+- Use the shortcut's right-click menu to add favorites. Use **Ctrl+Shift+F10** for search.
+- Open **Manage shortcuts** for desktop import or broken shortcut repair.
+- In **Appearance → Orb style**, choose a material, reflection pattern and wallpaper or live reflections. **Appearance → Reveal** contains opening behavior and animation preferences.
 
-Backup files store the layout and references to shortcuts, not copies of the applications, photos, or folders they point to. Paths may need updating on another PC.
-
+Backups preserve layout and shortcut references, not the contents of the applications, folders or files they launch. You may need to relink targets on another PC.
