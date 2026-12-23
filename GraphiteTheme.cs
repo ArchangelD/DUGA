@@ -89,7 +89,7 @@ static class GraphiteTheme {
  static SolidColorBrush B(string s){return new SolidColorBrush((Color)ColorConverter.ConvertFromString(s));}
  public static void Notice(Window owner,string title,string message){
   if(SystemParameters.HighContrast){MessageBox.Show(owner,message,title);return;}
-  var w=new Window{Owner=owner,Title=title,WindowStartupLocation=WindowStartupLocation.CenterOwner,Width=340,
+  var w=new Window{Icon=DugaBrand.AtSize(32),Owner=owner,Title=title,WindowStartupLocation=WindowStartupLocation.CenterOwner,Width=340,
     SizeToContent=SizeToContent.Height,WindowStyle=WindowStyle.None,ResizeMode=ResizeMode.NoResize,
     AllowsTransparency=true,Background=Brushes.Transparent,ShowInTaskbar=false,FontFamily=new FontFamily("Segoe UI")};
   var body=new StackPanel();

@@ -10,13 +10,13 @@ sealed partial class LensWindow {
  const int GroupsPerBranch=5;
  bool CommandsOpen {get{return commandIndex>=0;}}
  static bool IsShortcutCommandPage(SettingPage p){return p>=SettingPage.CommandRoot&&p<=SettingPage.CommandGroup;}
- static string[] CommandMainNames {get{return new[]{ L10n.T("Открыть","Open"),L10n.T("Добавить внутрь","Add nested"),L10n.T("Первым","Move to first"),L10n.T("В группу","Move to group"),L10n.T("Заменить","Replace"),L10n.T("Убрать ярлык","Remove shortcut"),L10n.T("В избранное","Add to favorites") };}}
+ static string[] CommandMainNames {get{return new[]{ L10n.T("Открыть","Open"),L10n.T("Добавить внутрь","Add nested"),L10n.T("Первым","Move to first"),L10n.T("В группу","Move to group"),L10n.T("Заменить","Replace"),L10n.T("Убрать ярлык","Remove shortcut"),L10n.T("В избранное","Add to favorites"),L10n.T("Изменить значок","Change icon") };}}
  static string[] CommandAddNames {get{return new[]{ L10n.T("Файл или программа","File or app"),L10n.T("Папка","Folder"),L10n.T("Назад","Back") };}}
  static string[] CommandReplaceNames {get{return new[]{ L10n.T("На файл или программу","With a file or app"),L10n.T("На папку","With a folder"),VirtualTitle,L10n.T("Назад","Back") };}}
  static readonly string[] CommandMainGlyphs={
   "M5 4 L20 12 5 20 Z","M3 6 L9 6 11 8 21 8 21 19 3 19 Z M12 11 L12 17 M9 14 L15 14",
   "M12 19 L12 5 M6 11 L12 5 18 11 M6 2 L18 2","M5 8 L19 8 M15 4 L19 8 15 12 M19 16 L5 16 M9 12 L5 16 9 20",
-  "M4 20 L8 19 20 7 17 4 5 16 Z M14 7 L17 10","M5 6 L19 6 M8 6 L8 20 16 20 16 6 M9 3 L15 3",FavoriteStar};
+  "M4 20 L8 19 20 7 17 4 5 16 Z M14 7 L17 10","M5 6 L19 6 M8 6 L8 20 16 20 16 6 M9 3 L15 3",FavoriteStar,"M4 20 L8 19 20 7 17 4 5 16 Z M14 7 L17 10"};
  const string CommandBackGlyph="M19 12 L5 12 M11 6 L5 12 11 18";
  string[] ShortcutCommandNames(SettingPage p){
   if(p==SettingPage.CommandRoot){
@@ -77,6 +77,7 @@ sealed partial class LensWindow {
      OpenCommandSubpage(SettingPage.CommandGroup);break;
     case 4:if(IsVirtualTarget(targets[slot])){CloseShortcutCommands(false);EditVirtualShortcut(slot);}else OpenCommandSubpage(SettingPage.CommandReplace);break;
     case 6:CloseShortcutCommands(false);ToggleFavorite(targets[slot]);break;
+    case 7:CloseShortcutCommands(false);EditShortcutIcon(slot);break;
     case 5:
      if(labels.Count<=1)return;
      CloseShortcutCommands(false);

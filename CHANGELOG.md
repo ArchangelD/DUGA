@@ -1,5 +1,33 @@
 # Changelog / Список изменений
 
+## 2.81
+
+This release brings together improvements developed since [2.74](https://github.com/ArchangelD/DUGA/releases/tag/v2.74).
+
+### English
+
+- **Cascade layout:** preserve already-open parent geometry when opening a nested branch; fit the new branch locally and prioritize its parent's direction. Improved deep-branch space and caption placement near monitor edges.
+- **Hover animation:** four selectable modes (Circular, Soft zoom, Pulse, No animation), separate from unfolding. Existing reduced-motion behavior is respected.
+- **Monitor backdrop:** refined physical-pixel fitting of the optional blur backdrop, including a one-pixel boundary adjustment. Physical display/compositor seams are not guaranteed to disappear.
+- **Branding:** updated DUGA imagery in native app windows and supporting dialogs.
+- **Icon customization:** offline Phosphor gallery with 1,512 names and 11 styles; English/Russian search, per-shortcut color choices, preview, reset to original icons, and custom icons included in layout backups. The eight built-in presets remain available.
+- **One-click collapse:** right-click the center orb to fold all open shortcut or settings branches; right-click a closed orb to open settings. Shortcut context menus and one-level Back remain unchanged. The tray-hide cross is available via middle-click.
+
+[Download installer](https://github.com/ArchangelD/DUGA/releases/download/v2.81/DUGA-Setup-2.81.exe) · [Download portable](https://github.com/ArchangelD/DUGA/releases/download/v2.81/DUGA.exe) · [Release](https://github.com/ArchangelD/DUGA/releases/tag/v2.81)
+
+### Русский
+
+Обновление объединяет улучшения после [2.74](https://github.com/ArchangelD/DUGA/releases/tag/v2.74).
+
+- **Дуги:** при открытии вложенной ветки сохраняется геометрия открытых родителей; новая ветка подстраивается под место с приоритетом направления родительского луча. Улучшено расположение глубоких дуг и подписей у края монитора.
+- **Наведение:** четыре режима (по кругу, мягкое увеличение, пульс, без анимации) отдельно от раскрытия. Сохранена поддержка уменьшенных анимаций Windows.
+- **Фоновое размытие:** уточнены физические границы слоя монитора, включая подгонку кромки на один пиксель. Исчезновение стыков на любой аппаратной конфигурации не гарантируется.
+- **Оформление:** обновлены изображения DUGA в нативных окнах и диалогах.
+- **Значки:** офлайн-галерея Phosphor (1 512 названий, 11 стилей), поиск на двух языках, отдельные цвета по ярлыкам, предпросмотр и возврат исходного значка. Пользовательские значки сохраняются в резервной копии раскладки. Восемь прежних встроенных вариантов сохранены.
+- **Единое сворачивание:** ПКМ по центральному шару сворачивает все открытые дуги ярлыков и настроек; ПКМ по закрытому шару открывает настройки. Контекстное меню ярлыка и «Назад» на один уровень работают по-прежнему. Средняя кнопка мыши показывает крестик скрытия в трей.
+
+[Установщик](https://github.com/ArchangelD/DUGA/releases/download/v2.81/DUGA-Setup-2.81.exe) · [Портативная версия](https://github.com/ArchangelD/DUGA/releases/download/v2.81/DUGA.exe) · [Релиз](https://github.com/ArchangelD/DUGA/releases/tag/v2.81)
+
 ## 2.74
 
 This release brings together improvements developed since [2.48](https://github.com/ArchangelD/DUGA/releases/tag/v2.48).

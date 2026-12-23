@@ -16,6 +16,9 @@ $refs='WindowsBase','PresentationCore','PresentationFramework','System.Xaml','Sy
 $icon=Join-Path $source 'DUGA-Orb.ico'
 $cs=Get-ChildItem -LiteralPath $source -Filter '*.cs' -File|Sort-Object Name|ForEach-Object FullName
 if(!$cs){throw 'No application source files found.'}
-& $csc /nologo /target:winexe /optimize+ /platform:anycpu "/win32icon:$icon" "/out:$OutFile" $refs $cs
+$assets=Join-Path $source 'Assets'
+$phosphor=@("/resource:$(Join-Path $assets 'Phosphor.pack.gz'),DUGA.Phosphor.pack","/resource:$(Join-Path $assets 'Phosphor-LICENSE.txt'),DUGA.Phosphor.License.txt","/resource:$(Join-Path $assets 'Phosphor-ru.tsv'),DUGA.Phosphor.ru")
+foreach($name in 'Phosphor.pack.gz','Phosphor-LICENSE.txt','Phosphor-ru.tsv'){if(!(Test-Path -LiteralPath (Join-Path $assets $name))){throw "Missing Phosphor asset: $name"}}
+& $csc /nologo /target:winexe /optimize+ /platform:anycpu "/win32icon:$icon" "/resource:$icon,DUGA.Brand.ico" $phosphor "/out:$OutFile" $refs $cs
 if($LASTEXITCODE -ne 0){throw "DUGA build failed: $LASTEXITCODE"}
 Get-Item -LiteralPath $OutFile|Select-Object FullName,Length,@{Name='Version';Expression={$_.VersionInfo.FileVersion}}

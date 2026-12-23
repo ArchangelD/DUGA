@@ -25,14 +25,13 @@ sealed partial class LensWindow {
  }
  void FocusSettingsPath(){
   settingsPage=cascade.Count==0?SettingPage.Root:cascade[cascade.Count-1].Page;
-  sizeSelection=-1;HideCloseCue();UpdateSizeSlider();UpdateColorControls();RefreshCascade();QueueMask();
+  sizeSelection=-1;HideCloseCue();UpdateSizeSlider();UpdateColorControls();RefreshNavigation(null);
  }
  void ParkSettingsPath(){
   if(cascade.Count==0)return;
   // There is one shared editor in the sphere. Discard unsaved live color edits when leaving its path.
   if(settingsPage==SettingPage.Color||settingsPage==SettingPage.Palette)GoToSettingsPage(SettingPage.View);
-  StopCascadeMotion();
-  foreach(var layer in cascade)RenderCascadeOpen(layer,RevealDuration);
+  
   parkedSettings[CurrentSettingsRoot]=new List<SettingLayer>(cascade);
   cascade.Clear();FocusSettingsPath();
  }
@@ -43,7 +42,7 @@ sealed partial class LensWindow {
    parkedSettings.Remove(target);
    // Clicking the root icon of an already-open branch toggles it off independently.
    foreach(var layer in earlier)RemoveLayerVisuals(layer);
-   RefitOpenedSettings(false);RefreshCascade();QueueMask();return;
+   RefreshNavigation(null);return;
   }
   ParkSettingsPath();
   GoToSettingsPage(target);
@@ -62,7 +61,7 @@ sealed partial class LensWindow {
   var selected=new List<SettingLayer>(cascade);
   RemoveParkedSettings();cascade.Clear();
   foreach(var entry in order){
-   foreach(var layer in entry.Value)AddCascadeLayer(layer.Page,RevealDuration);
+   for(int i=0;i<entry.Value.Count;i++)AddCascadeLayer(entry.Value[i].Page,RevealDuration,false,i==entry.Value.Count-1);
    parkedSettings.Add(entry.Key,new List<SettingLayer>(cascade));
    cascade.Clear();
   }

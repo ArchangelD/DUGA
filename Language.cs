@@ -51,7 +51,7 @@ sealed partial class LensWindow {
   var hwnd=new System.Windows.Interop.WindowInteropHelper(this).EnsureHandle();
   CreateTray(false);
   try{
-   Check(tray.Text=="DUGA is running"&&trayMenu.Items[0].Text=="Show DUGA","English tray");
+   Check(tray.Text=="DUGA "+Entry.VersionLabel(Entry.CurrentVersion)+" is running"&&trayMenu.Items[0].Text=="Show DUGA","English tray");
    SwitchSettings(true);items[4].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
    Check(cascade[0].Page==SettingPage.View&&cascade[0].Nodes[9].Label.Text=="Language: English","visible English language control");
    RenderCascadeOpen(cascade[0],RevealDuration,false);

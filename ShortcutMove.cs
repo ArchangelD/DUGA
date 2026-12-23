@@ -45,7 +45,7 @@ sealed partial class LensWindow {
   Links(labels.Count-1);
   if(a.Child<0){
    if(control){
-    Links(b.Root).Add(new Branch(labels[a.Root],targets[a.Root]));
+    Links(b.Root).Add(new Branch(labels[a.Root],targets[a.Root]){Icon=RootIcon(a.Root)});
     labels.RemoveAt(a.Root);targets.RemoveAt(a.Root);branches.RemoveAt(a.Root);
    }else{Swap(labels,a.Root,b.Root);Swap(targets,a.Root,b.Root);Swap(branches,a.Root,b.Root);}
   }else{
@@ -57,7 +57,7 @@ sealed partial class LensWindow {
     var dest=MoveList(b);int bi=MoveIndex(b);source[ai]=dest[bi];dest[bi]=current;
    }else{
     source.RemoveAt(ai);
-    if(control){labels.Insert(b.Root,current.Name);targets.Insert(b.Root,current.Target);branches.Insert(b.Root,current.Children);}
+    if(control){labels.Insert(b.Root,current.Name);targets.Insert(b.Root,current.Target);branches.Insert(b.Root,current.Children);SetRootIcon(current.Children,current.Icon);}
     else Links(b.Root).Add(current);
    }
   }

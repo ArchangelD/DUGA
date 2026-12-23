@@ -15,21 +15,26 @@ sealed partial class LensWindow {
  }
  void QueueFocusCutout(){
   if(focusLayer==null||focusCutoutQueued)return;focusCutoutQueued=true;
-  Dispatcher.BeginInvoke(DispatcherPriority.Loaded,new Action(()=>{focusCutoutQueued=false;UpdateFocusCutout();}));
+  Dispatcher.BeginInvoke(DispatcherPriority.Loaded,new Action(()=>{focusCutoutQueued=false;if(focusLayer!=null&&!UpdateFocusCutout()){if(FocusBackdropWanted)SyncFocusBackdrop();else CloseFocusBackdrop();}}));
  }
- void AddFocusCutout(List<NativeRect> list){
-  if(!IsVisible||exiting)return;
-  var b=settingMode?settingDisk:orb;if(b==null||b.ActualWidth<=0||PresentationSource.FromVisual(b)==null)return;
-  var center=b.PointToScreen(new System.Windows.Point(b.ActualWidth/2,b.ActualHeight/2));
-  var root=PresentationSource.FromVisual(b).CompositionTarget.TransformToDevice;
-  double rx=b.ActualWidth*root.M11/2,ry=b.ActualHeight*root.M22/2;
-  list.Add(new NativeRect{Left=(int)Math.Floor(center.X-rx)-1,Top=(int)Math.Floor(center.Y-ry)-1,Right=(int)Math.Ceiling(center.X+rx)+1,Bottom=(int)Math.Ceiling(center.Y+ry)+1});
+ bool AddFocusCutout(List<NativeRect> list,bool physical){
+  if(!IsVisible||exiting)return true;
+  var b=settingMode?settingDisk:orb;if(b==null||b.ActualWidth<=0||PresentationSource.FromVisual(b)==null)return true;
+  if(physical){
+   ScreenPoint a,z;
+   if(!FocusPhysicalPoint(b,new System.Windows.Point(0,0),out a)||!FocusPhysicalPoint(b,new System.Windows.Point(b.ActualWidth,b.ActualHeight),out z))return false;
+   list.Add(new NativeRect{Left=a.X-1,Top=a.Y-1,Right=z.X+1,Bottom=z.Y+1});return true;
+  }
+  var from=b.PointToScreen(new System.Windows.Point(0,0));var to=b.PointToScreen(new System.Windows.Point(b.ActualWidth,b.ActualHeight));
+  list.Add(new NativeRect{Left=(int)Math.Floor(from.X)-1,Top=(int)Math.Floor(from.Y)-1,Right=(int)Math.Ceiling(to.X)+1,Bottom=(int)Math.Ceiling(to.Y)+1});return true;
  }
- void UpdateFocusCutout(){
-  if(focusLayer==null)return;var holes=new List<NativeRect>();
-  if(ManagedWidget){foreach(var slot in fleet)if(slot.Window!=null)slot.Window.AddFocusCutout(holes);}
-  else AddFocusCutout(holes);
-  ApplyFocusCutout(focusLayer.Handle,focusLayerBounds,holes,ref focusCutoutKey);
+ bool UpdateFocusCutout(){
+  if(focusLayer==null)return true;var holes=new List<NativeRect>();
+  if(ManagedWidget){foreach(var slot in fleet)if(slot.Window!=null&&!slot.Window.AddFocusCutout(holes,focusLayer.Physical))return false;}
+  else if(!AddFocusCutout(holes,focusLayer.Physical))return false;
+  using(var scope=new FocusPhysicalScope()){
+   return scope.Enabled==focusLayer.Physical&&FocusWindowMatches(focusLayer.Handle,focusLayerBounds)&&ApplyFocusCutout(focusLayer.Handle,focusLayerBounds,holes,ref focusCutoutKey);
+  }
  }
  static bool ApplyFocusCutout(IntPtr layer,Rectangle bounds,List<NativeRect> holes,ref string cache){
   var key=new StringBuilder();key.Append(bounds.X).Append(':').Append(bounds.Y).Append(':').Append(bounds.Width).Append(':').Append(bounds.Height);

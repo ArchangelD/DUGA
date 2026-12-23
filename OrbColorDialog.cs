@@ -35,14 +35,14 @@ static class OrbColorDialog {
   b.MouseEnter+=(s,e)=>accent();b.MouseLeave+=(s,e)=>accent();b.GotKeyboardFocus+=(s,e)=>accent();b.LostKeyboardFocus+=(s,e)=>accent();
   return b;
  }
- public static Color? Pick(Window owner,Color initial,Action<Color> livePreview){
-  var w=new Window{Title=L10n.T("Цвет шара","Orb color"),Width=386,SizeToContent=SizeToContent.Height,WindowStyle=WindowStyle.None,
+ public static Color? Pick(Window owner,Color initial,Action<Color> livePreview,string titleOverride=null){
+  var w=new Window{Icon=DugaBrand.AtSize(32),Title=titleOverride??L10n.T("Цвет шара","Orb color"),Width=386,SizeToContent=SizeToContent.Height,WindowStyle=WindowStyle.None,
    ResizeMode=ResizeMode.NoResize,AllowsTransparency=true,ShowInTaskbar=false,WindowStartupLocation=owner==null?WindowStartupLocation.CenterScreen:WindowStartupLocation.CenterOwner,
    Background=Brushes.Transparent,Foreground=B("#EEEDF2"),FontFamily=new FontFamily("Segoe UI"),FontSize=13};
   if(owner!=null)w.Owner=owner;
   var body=new StackPanel();
   w.Content=new Border{Child=body,Padding=new Thickness(18),CornerRadius=new CornerRadius(13),BorderBrush=B("#626672"),BorderThickness=new Thickness(1),Background=B("#212227")};
-  var title=new TextBlock{Text=L10n.T("Цвет шара","Orb color"),FontSize=20,FontWeight=FontWeights.SemiBold,Padding=new Thickness(0,0,0,4)};
+  var title=new TextBlock{Text=titleOverride??L10n.T("Цвет шара","Orb color"),FontSize=20,FontWeight=FontWeights.SemiBold,Padding=new Thickness(0,0,0,4)};
   title.MouseLeftButtonDown+=(s,e)=>{if(e.ButtonState==MouseButtonState.Pressed)try{w.DragMove();}catch(InvalidOperationException){} };
   body.Children.Add(title);
   var top=new DockPanel{Margin=new Thickness(0,9,0,10)};body.Children.Add(top);

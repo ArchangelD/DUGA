@@ -138,13 +138,13 @@ sealed partial class LensWindow {
   if(moves.Length==0)return L10n.T("Эти ярлыки уже на выбранном месте.","These shortcuts are already in the selected location.");
   if(destination<0&&labels.Count+moves.Length>64)return L10n.T("На главной дуге не хватает мест (предел 64). Ничего не перенесено.","The main arc has a limit of 64 shortcuts. Nothing was moved.");
   if(destination>=0&&Links(destination).Count+moves.Length>WingLimit)return L10n.T("В категории не хватает мест (предел ","The category is full (limit: ")+WingLimit+L10n.T("). Ничего не перенесено.","). Nothing was moved.");
-  var payload=moves.Select(x=>x.Child<0?new Branch(labels[x.Root],targets[x.Root]):BranchAt(new MoveRef(x.Root,x.Child,x.Grandchild))).ToArray();
+  var payload=moves.Select(x=>x.Child<0?new Branch(labels[x.Root],targets[x.Root]){Icon=RootIcon(x.Root)}:BranchAt(new MoveRef(x.Root,x.Child,x.Grandchild))).ToArray();
   var dest=destination<0?null:Links(destination);
   RememberShortcutEdit();
   foreach(var x in moves.Where(x=>x.Grandchild>=0).OrderByDescending(x=>x.Grandchild))Links(x.Root)[x.Child].Children.RemoveAt(x.Grandchild);
   foreach(var x in moves.Where(x=>x.Child>=0&&x.Grandchild<0).OrderByDescending(x=>x.Child))Links(x.Root).RemoveAt(x.Child);
   foreach(var x in moves.Where(x=>x.Child<0).OrderByDescending(x=>x.Root)){labels.RemoveAt(x.Root);targets.RemoveAt(x.Root);branches.RemoveAt(x.Root);}
-  if(dest!=null)dest.AddRange(payload);else foreach(var item in payload){Links(labels.Count).AddRange(item.Children);labels.Add(item.Name);targets.Add(item.Target);}
+  if(dest!=null)dest.AddRange(payload);else foreach(var item in payload){var list=Links(labels.Count);list.AddRange(item.Children);SetRootIcon(list,item.Icon);labels.Add(item.Name);targets.Add(item.Target);}
   FinishOrganizerEdit();return L10n.T("Перенесено: ","Moved: ")+moves.Length+".";
  }
  string NameOrganizerCategory(string raw,int existing){
@@ -193,7 +193,7 @@ sealed partial class LensWindow {
  static TextBlock OrganizerNote(string message){return new TextBlock{Text=message,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,9)};}
  Window BuildShortcutOrganizer(bool showImport,Func<List<ImportRow>> loadDesktop){
   bool hc=SystemParameters.HighContrast;
-  var w=new Window{Title=L10n.T("DUGA · Управление ярлыками","DUGA · Manage shortcuts"),Width=800,Height=550,MinWidth=630,MinHeight=410,
+  var w=new Window{Icon=DugaBrand.AtSize(32),Title=L10n.T("DUGA · Управление ярлыками","DUGA · Manage shortcuts"),Width=800,Height=550,MinWidth=630,MinHeight=410,
    Background=hc?SystemColors.WindowBrush:BrushFrom("#1D2027"),Foreground=hc?SystemColors.WindowTextBrush:BrushFrom("#EEF1F7"),
    WindowStartupLocation=WindowStartupLocation.CenterScreen,ShowInTaskbar=false,FontFamily=new FontFamily("Segoe UI"),FontSize=13};
   OrganizerTheme.Apply(w);
@@ -222,6 +222,12 @@ sealed partial class LensWindow {
   bar.Children.Add(OrganizerButton(L10n.T("Перенести выбранное","Move selected"),()=>{
    var result=BatchMoveOrganizer(g.SelectedItems.Cast<ManageRow>(),(choose.SelectedItem as OrganizerCategory??new OrganizerCategory{Root=-1}).Root);mStatus.Text=result;
    if(result.StartsWith(L10n.T("Перенесено:","Moved:"),StringComparison.Ordinal))refreshManage();
+  }));
+  bar.Children.Add(OrganizerButton(L10n.T("Изменить значок…","Change icon…"),()=>{
+   var row=g.SelectedItems.Count==1?g.SelectedItem as ManageRow:null;
+   if(row==null){mStatus.Text=L10n.T("Выберите один ярлык.","Select one shortcut.");return;}
+   var move=new MoveRef(row.Root,row.Child,row.Grandchild);if(!IsValidMove(move))return;
+   EditShortcutIcon(row.Root,row.Child<0?null:BranchAt(move),w);refreshManage();
   }));
   var groupBar=new WrapPanel();groupBar.Children.Add(name);
   groupBar.Children.Add(OrganizerButton(L10n.T("Создать категорию","Create category"),()=>{mStatus.Text=NameOrganizerCategory(name.Text,-1);if(mStatus.Text==L10n.T("Категория создана.","Category created.")){name.Clear();refreshManage();}}));
@@ -334,7 +340,8 @@ sealed partial class LensWindow {
   destination.SelectedItem=destination.Items.Cast<OrganizerCategory>().Single(q=>q.Root==1);
   foreach(var row in management.Items.Cast<ManageRow>().Where(q=>q.Root==0&&q.Child>=0).Take(2))management.SelectedItems.Add(row);
   int selectedCount=management.SelectedItems.Count;
-  bar.Children.OfType<Button>().Single().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+  Check(bar.Children.OfType<Button>().Count(b=>Equals(b.Content,L10n.T("Изменить значок…","Change icon…")))==1,"one Change icon action in shortcut management");
+  bar.Children.OfType<Button>().Single(b=>Equals(b.Content,L10n.T("Перенести выбранное","Move selected"))).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
   Check(Links(0).Count==15&&Links(1).Count==3,"UI selection moves two rows together to the selected category: selected="+selectedCount+" source="+Links(0).Count+" destination="+Links(1).Count+" status="+manage.Children.OfType<TextBlock>().Last().Text);
   var demo=Path.Combine(fixture,"Demo");Directory.CreateDirectory(demo);
   var titles=new[]{"Audacity","DaVinci Resolve Studio","Blender","Firefox","Windows Terminal"};

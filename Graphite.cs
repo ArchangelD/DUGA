@@ -17,13 +17,40 @@ using Microsoft.Win32;
 namespace FrostLineLens {
 static class Entry {
  const string InstanceKey=@"Local\FrostLine-Lens-Desktop-Widget";
- static bool LegacyIsRunning() {
+ internal static readonly Version CurrentVersion=typeof(Entry).Assembly.GetName().Version;
+ internal static string VersionLabel(Version v){return v.ToString(v.Build>0||v.Revision>0?4:2);}
+ internal static string TrayStatus {get{return L10n.T("DUGA "+VersionLabel(CurrentVersion)+" — запущена","DUGA "+VersionLabel(CurrentVersion)+" is running");}}
+ static bool OtherInstance(out Version runningVersion) {
+  runningVersion=null;
+  bool found=false;
   using(var current=Process.GetCurrentProcess()) {
    foreach(var name in new[]{"DUGA","FrostLine-Graphite-Arcs","FrostLine-Lens-Test"})
     foreach(var p in Process.GetProcessesByName(name))
-     using(p) {try {if(p.Id!=current.Id&&p.SessionId==current.SessionId&&!String.Equals(p.MainModule.FileName,current.MainModule.FileName,StringComparison.OrdinalIgnoreCase))return true;}catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}}
+     using(p) {try {
+      if(p.Id==current.Id||p.SessionId!=current.SessionId)continue;
+      var path=p.MainModule.FileName;
+      if(String.Equals(path,current.MainModule.FileName,StringComparison.OrdinalIgnoreCase))continue;
+      found=true;
+      var v=FileVersionInfo.GetVersionInfo(path);
+      var other=new Version(v.FileMajorPart,v.FileMinorPart,v.FileBuildPart,v.FilePrivatePart);
+      if(other.Major>0&&other!=CurrentVersion){runningVersion=other;return true;}
+     }catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}catch(IOException){}}
   }
-  return false;
+  return found;
+ }
+ internal static bool ShouldNotifyConflict(string[] args, bool interactive, bool legacyStartup, Version running){
+  return interactive&&args.Length==0&&!legacyStartup&&running!=null&&running!=CurrentVersion;
+ }
+ static bool LegacyStartupInvocation(){
+  try{
+   using(var key=Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run"))
+    return key!=null&&String.Equals(key.GetValue("FrostLineLens") as string,"\""+typeof(Entry).Assembly.Location+"\"",StringComparison.OrdinalIgnoreCase);
+  }catch(UnauthorizedAccessException){return false;}catch(System.Security.SecurityException){return false;}
+ }
+ static void NotifyConflict(string[] args,Version running){
+  if(!ShouldNotifyConflict(args,Environment.UserInteractive,LegacyStartupInvocation(),running))return;
+  var old=VersionLabel(running);var next=VersionLabel(CurrentVersion);
+  MessageBox.Show("DUGA "+old+" уже работает; "+next+" не запущена. В трее выберите «Выйти из DUGA», затем откройте новую версию.\n\nDUGA "+old+" is still running; "+next+" has not started. Choose Exit DUGA in the tray, then open the new version.","DUGA",MessageBoxButton.OK,MessageBoxImage.Information);
  }
  [STAThread] public static void Main(string[] args) {
   try {
@@ -46,11 +73,9 @@ static class Entry {
    }
    bool first;
    using(var gate=new System.Threading.Mutex(false,InstanceKey,out first)) {
-    if(!first)return;
-    if(LegacyIsRunning()) {
-     MessageBox.Show(L10n.T("DUGA уже запущена. Если переходишь на новую версию, сначала закрой старую.","DUGA is already running. Exit the old version before opening a new one."),L10n.T("FrostLine — Линза","DUGA"));
-     return;
-    }
+    Version running;
+    bool other=OtherInstance(out running);
+    if(!first||other){NotifyConflict(args,running);return;}
     LensWindow.StartFleet(app);app.Run();
    }
   } catch(Exception e) {
@@ -128,7 +153,7 @@ sealed partial class LensWindow : Window {
  public LensWindow(bool testing):this(testing,null,FleetRoot){}
  LensWindow(bool testing,WidgetSlot slot,string profileRoot) {
   widgetSlot=slot;config=ProfilePath(profileRoot,slot==null?"main":slot.Id);
-  testMode=testing; Title="DUGA 2.74";Width=FullW;Height=FullH;WindowStyle=WindowStyle.None;
+  testMode=testing; Icon=DugaBrand.AtSize(32); Title="DUGA 2.81";Width=FullW;Height=FullH;WindowStyle=WindowStyle.None;
   ResizeMode=ResizeMode.NoResize;AllowsTransparency=true;Background=Brushes.Transparent;ShowInTaskbar=false;ShowActivated=false;UseLayoutRounding=true;
   Canvas.SetLeft(canvas,FrameX);Canvas.SetTop(canvas,FrameY);frame.Children.Add(canvas);Content=frame;FontFamily=new FontFamily("Segoe UI"); WindowStartupLocation=WindowStartupLocation.Manual;
   var wa=SystemParameters.WorkArea;Left=Math.Max(wa.Left,wa.Right-(W+2*MarginSpace)-36)-ExtraX;Top=Math.Max(wa.Top,wa.Bottom-(H+2*MarginSpace)-30)-ExtraY;
@@ -155,10 +180,10 @@ sealed partial class LensWindow : Window {
   orb=RoundButton(2*R,true,"M10 10 L14 10 14 14 10 14 Z M6 12 L7 12 M17 12 L18 12 M12 6 L12 7 M12 17 L12 18");
   System.Windows.Automation.AutomationProperties.SetName(orb,L10n.T("Линза. Раскрыть ярлыки","DUGA orb. Show shortcuts"));
   Place(orb,Ox,Oy,2*R,2*R);
-  orb.MouseEnter+=(s,e)=>{if(!PermitHoverAfterIdle())return;outsideSince=-1;if(!parallelArcs)RemoveWing();if(RevealOnHover)SetOpen(true);};
-  orb.MouseLeave+=(s,e)=>{suppressHover=false;Schedule();};
+  orb.MouseEnter+=(s,e)=>{if(exiting||!PermitHoverAfterIdle())return;outsideSince=-1;if(RevealOnHover)SetOpen(true);};
+  orb.MouseLeave+=(s,e)=>{if(!centerFolding)suppressHover=false;Schedule();};
   orb.Click+=(s,e)=>RevealOrbClicked();
-  orb.MouseRightButtonUp+=(s,e)=>{e.Handled=true;SwitchSettings(true);};
+  orb.MouseRightButtonUp+=CenterRightGesture;
   HookSphereDrag(orb);
   orb.PreviewKeyDown+=(s,e)=>{int step=Step(e.Key);if(step==0)return;pinned=true;closeTimer.Stop();SetOpen(true);items[step>0?0:RevealedCount-1].Focus();e.Handled=true;};
    hint.MaxWidth=240;hintText.TextTrimming=TextTrimming.CharacterEllipsis;
@@ -411,23 +436,27 @@ sealed partial class LensWindow : Window {
   else {var dlg=ChooseFile();if(dlg.ShowDialog(this)!=true)return;path=dlg.FileName;}
   var name=folder?new DirectoryInfo(path).Name:System.IO.Path.GetFileNameWithoutExtension(path);string kept;if(!TryKeepShortcutTarget(path,out kept)){ReportShortcutCopyFailure();return;}AppendRootShortcut(kept,name);
  }
- void AppendRootShortcut(string path,string name){
+ void AppendRootShortcut(string path,string name,string customIcon=null){
   if(settingMode)SwitchSettings(false);
-  RememberShortcutEdit();targets.Add(path);labels.Add(name);page=(labels.Count-1)/8;RefreshPage();pinned=true;closeTimer.Stop();SetOpen(true);SaveSettings();
+  RememberShortcutEdit();targets.Add(path);labels.Add(name);SetRootIcon(labels.Count-1,customIcon);page=(labels.Count-1)/8;RefreshPage();pinned=true;closeTimer.Stop();SetOpen(true);SaveSettings();
  }
  void UpdateIcon(int i){
   int slot=page*8+i;var b=items[i];var grid=(Grid)b.Content;
   var glyph=(System.Windows.Shapes.Path)grid.Children[grid.Children.Count-2];
   glyph.Data=Geometry.Parse(settingMode&&i<VisibleCount?settingPaths[i]:paths[i%paths.Length]);
 
-  SetArt(b,!settingMode&&slot<targets.Count?targets[slot]:null);
+  SetArt(b,!settingMode&&slot<targets.Count?targets[slot]:null,!settingMode&&slot<targets.Count?RootIcon(slot):null);
   if(settingMode&&i<VisibleCount)UpdateSettingsCaption(i);
  }
- void SetArt(Button button,string target){
+ void SetArt(Button button,string target,string choice=null,Branch link=null){
   var grid=(Grid)button.Content;
   var art=(Image)grid.Children[grid.Children.Count-1];var fallback=grid.Children[grid.Children.Count-2];
-  int virtualIcon=VirtualIconIndex(target);
-  ImageSource source=SelectIconArt(art,virtualIcon>=0?null:target,iconLook);
+  int virtualIcon=VirtualIconIndex(choice??target);
+  string ph,a,b;int style;
+  bool custom=PhosphorChoice.TryRead(choice,out ph,out style,out a,out b);
+  ImageSource source=SelectIconArt(art,virtualIcon>=0||custom?null:target,iconLook);
+  if(custom)source=PhosphorArt.Icon(ph,style,a,b);
+  var state=(IconArtState)art.Tag;state.Custom=choice;state.BranchLink=link;
   var vector=(System.Windows.Shapes.Path)fallback;
   if(source==null&&target!=null)vector.Data=Geometry.Parse(virtualIcon>=0?VirtualIcons[virtualIcon]:FallbackGlyph(target));
   vector.Tag=virtualIcon>=0;
@@ -460,13 +489,14 @@ sealed partial class LensWindow : Window {
     Top=Math.Max(SystemParameters.VirtualScreenTop,Math.Min(SystemParameters.VirtualScreenTop+SystemParameters.VirtualScreenHeight-(H+2*MarginSpace),y-shift))-ExtraY;}
    Topmost=(string)root.Attribute("top")=="1";
    var loadedNames=new List<string>();var loadedPaths=new List<string>();var loadedBranches=new List<List<Branch>>();
-   foreach(var slot in root.Elements("slot")){var file=(string)slot.Attribute("path");var name=(string)slot.Attribute("name");if(!String.IsNullOrWhiteSpace(file)&&(IsVirtualTarget(file)?VirtualIconIndex(file)>=0&&ValidVirtualName(name):!String.IsNullOrWhiteSpace(name))&&loadedNames.Count<64){loadedPaths.Add(MigrateShortcutTarget(file));loadedNames.Add(name);var children=ReadLinks(slot,MigrateShortcutTarget);loadedBranches.Add(children);}}
+   foreach(var slot in root.Elements("slot")){var file=(string)slot.Attribute("path");var name=(string)slot.Attribute("name");if(!String.IsNullOrWhiteSpace(file)&&(IsVirtualTarget(file)?VirtualIconIndex(file)>=0&&ValidVirtualName(name):!String.IsNullOrWhiteSpace(name))&&loadedNames.Count<64){loadedPaths.Add(MigrateShortcutTarget(file));loadedNames.Add(name);var children=ReadLinks(slot,MigrateShortcutTarget);SetRootIcon(children,ReadCustomIcon(slot));loadedBranches.Add(children);}}
    if(loadedNames.Count>0){labels.Clear();targets.Clear();labels.AddRange(loadedNames);targets.AddRange(loadedPaths);branches.Clear();branches.AddRange(loadedBranches);}
    LoadFavoriteTargets(root);
   } catch(IOException){} catch(System.Xml.XmlException){} catch(UnauthorizedAccessException){}
  }
  XElement WriteSlot(int i){
   var node=new XElement("slot",new XAttribute("index",i),new XAttribute("name",labels[i]),new XAttribute("path",targets[i]));
+  var choice=RootIcon(i);if(choice!=null)node.SetAttributeValue("icon",choice);
   foreach(var child in Links(i))node.Add(WriteBranch(child));
   return node;
  }
@@ -483,7 +513,7 @@ sealed partial class LensWindow : Window {
  } static void Check(bool state,string why){if(!state)throw new InvalidOperationException(why);}
  public void SelfTest(string file) { testShortcutArchive=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(file)),"QA","StoredLinks");
   var helper=new System.Windows.Interop.WindowInteropHelper(this); helper.EnsureHandle();VerifyPassiveWindow(helper.Handle);TestTray();TestLayoutDimensions();TestLauncherRayLength(file);TestSharedRayLength(file);TestParallelArcs(file);TestFullNativeTrayWindow(file);TestUserGeometry230(file);TestPopupDismiss(helper.Handle);TestFocusHazePriority(helper.Handle);TestSoftAndFocus(file);LiveLightTest(file);BranchAxisTest(file);
-  Check(Title=="DUGA 2.74","new product name");TestWidgetFleet(file);
+  Check(Title=="DUGA 2.81","new product name");TestWidgetFleet(file);
   Check(!open&&items[0].Visibility==Visibility.Collapsed,"initial state");
   Check(!SphereDragged(new Point(10,10),new Point(14,14))&&SphereDragged(new Point(10,10),new Point(10,15)),"drag threshold separates clicks and moves");
   Check(ApplyNativeMask(),"native mask SetWindowRgn collapsed");Check(NativeIncludes(new Point(132,132)),"native mask center");Check(!NativeIncludes(new Point(5,5))&&!NativeIncludes(centers[0]),"native mask collapsed excludes transparent area");
@@ -543,7 +573,10 @@ sealed partial class LensWindow : Window {
   ApplyOpacity(.8);Check(Math.Abs(((UIElement)orb.Content).Opacity-.8)<.001,"opacity");
   var right=new MouseButtonEventArgs(Mouse.PrimaryDevice,0,MouseButton.Right){RoutedEvent=UIElement.MouseRightButtonUpEvent};
   orb.RaiseEvent(right);
-  Check(right.Handled&&orb.ContextMenu==null,"right click directly opens settings and consumes the event");
+  Check(right.Handled&&!settingMode&&!open&&orb.Visibility==Visibility.Visible&&suppressHover,"right click folds the launcher without hiding the sphere");
+  right=new MouseButtonEventArgs(Mouse.PrimaryDevice,0,MouseButton.Right){RoutedEvent=UIElement.MouseRightButtonUpEvent};
+  orb.RaiseEvent(right);
+  Check(right.Handled&&orb.ContextMenu==null,"right click on closed orb opens settings");
   Check(settingMode&&VisibleCount==SettingCount&&addQuick.Visibility==Visibility.Collapsed&&backQuick.Visibility==Visibility.Visible&&items[4].Visibility==Visibility.Visible&&settingCaptions[0].Visibility==Visibility.Visible,"settings radial view");
   Check(wires[0].Opacity>0&&items[0].IsHitTestVisible&&settingDisk.Width==96&&settingDisk.Visibility==Visibility.Visible&&orb.Visibility==Visibility.Collapsed,"larger matching lens and external arcs");
   DispatchSetting(0);Check(Math.Abs(glassOpacity-.70)<.001&&SettingName(0).Contains("70"),"settings opacity control");
@@ -556,9 +589,9 @@ sealed partial class LensWindow : Window {
   }
   Check(items[6].IsHitTestVisible&&settingCaptions[6].Text==L10n.T("Автозапуск: выкл.","Startup: off"),"auto-start is exposed as a root setting");
   TestSphereMorph();SaveSettingsPreview(file);TestSettingsBranches(file);
-  var closeRight=new MouseButtonEventArgs(Mouse.PrimaryDevice,0,MouseButton.Right){RoutedEvent=UIElement.MouseRightButtonUpEvent};
+  var closeRight=new MouseButtonEventArgs(Mouse.PrimaryDevice,0,MouseButton.Middle){RoutedEvent=UIElement.PreviewMouseDownEvent};
   settingDisk.RaiseEvent(closeRight);
-  Check(closeRight.Handled&&closeCue.Visibility==Visibility.Visible&&closeCue.Width==settingDisk.Width/3&&settingMode,"right click arms centered close without exiting");
+  Check(closeRight.Handled&&closeCue.Visibility==Visibility.Visible&&closeCue.Width==settingDisk.Width/3&&settingMode,"middle click arms centered close without exiting");
   var closeBody=(Ellipse)((Grid)closeCue.Content).Children[0];
   Check(closeBody.StrokeThickness==0&&closeBody.Fill==Brushes.Transparent,"close glyph has no ring and keeps its transparent click target");
   SaveSettingsPreview(file,"-Close");
@@ -569,7 +602,7 @@ sealed partial class LensWindow : Window {
   SetOpen(true);
   Check(!settingMode&&VisibleCount==8&&backQuick.Visibility==Visibility.Collapsed&&items[0].ContextMenu==null&&Canvas.GetLeft(items[0])==centers[0].X-20&&orb.Visibility==Visibility.Visible&&((Image)((Grid)items[0].Content).Children[2]).Source!=null,"back preserves launcher with local icons");
   Collapse();Check(!open&&items[3].Visibility==Visibility.Collapsed&&wires[3].Opacity==0&&!motionRunning,"collapse / no idle animation");
-  TestLauncherClose();TestVirtualShortcuts(file);TestRegression228();TestExternalDrop();TestThirdWing(file);TestDynamicWing(file);TestWingDistance();TestCommonRing(file);TestPagedWings(file);TestShortcutTrees(file);TestBackup(file);TestReplaceShortcut();TestTransfer();TestShortcutMicroMotion();TestRevealModes();TestMotionStyles(file);TestRootAndCascadeMotion();TestEdgeFit(file);TestSidewaysSettings(file);TestArcClearance(file);TestShortcutSearch();TestShortcutUndo();TestDesktopOrganizer(file);TestBrokenShortcutRepair(file);
+  TestLauncherClose();TestVirtualShortcuts(file);TestRegression228();TestExternalDrop();TestThirdWing(file);TestDynamicWing(file);TestWingDistance();TestCommonRing(file);TestPagedWings(file);TestShortcutTrees(file);TestBackup(file);TestReplaceShortcut();TestTransfer();TestShortcutMicroMotion();TestRevealModes();TestMotionStyles(file);TestIconHoverStyles(file);TestRootAndCascadeMotion();TestEdgeFit(file);TestSidewaysSettings(file);TestArcClearance(file);TestShortcutSearch();TestShortcutUndo();TestCustomShortcutIcons(file);TestDesktopOrganizer(file);TestBrokenShortcutRepair(file);
   TestOrbStyles(file);TestWallpaperLight(file);TestPatterns(file);TestIdleFold(file);TestFocusBackdrop();
   File.WriteAllText(file+".txt","PASS: collision-aware cascade layout and protected visible arcs; independent widget profile round-trip, native windows and monitor-relative topology; third-ring photo and folder drops, independent continuous scroll, native hit region, replacement and undo; eight concentric shortcut sectors, adjustable nested gap and native scroll bands through the full icon rows with precise wheel deltas and held live dragging, favorite links with backup and undo, in-place repair of broken local targets; experimental Acrylic backdrop toggle, native click-through and no activation (compositor accepted="+focusCompositorAccepted+"); 30-second per-widget idle folding; five selectable reflection shapes; monitor-local wallpaper sampling and moving reflections, exact static fallback and idle cache; eight orb styles via View, opacity at center, translucent glass, halo input and native masks, validated backups and morph; independently toggle concurrent settings arcs and shortcut groups; no interior connectors in settings, command or shortcut cascades; shared ray slider grows root, shortcut groups, command trees and all three settings tiers live; migration preserves existing appearance; tray left/right paths, DPI-correct window size and complete native Settings arc, 34-DIP outside rays with flush joins; maximum 100 on four sliders grows the previous limits by 50 percent, prior sizes retained; all eight shortcut directions, root and nested cascades follow selected bearing, exact lower management branch reproduction; search for root, nested and virtual shortcuts; undo delete, replace and move; independent .lnk preservation, ordered multi-drop, centered wide tooltip, current geometry connection and automatic full root reveal; background-off pixel hit test, native region, label and icon toggle in both directions; centered camera lens, scale-correct rounded glyphs and eight redrawn vector icons; anonymous or named virtual groups, eight icon choices, backup and editing, configurable sphere, icons, arcs and rays; non-overlapping large controls, dynamic semicircle with 15 separated shortcuts, full backup, drop preview, Explorer file-drop copy with real .lnk fixture, full-arc rejection, no duplicate, preserved internal drag transfers, first slot, validated backup and atomic restore; 3 icon modes, separate outline/mono tint, optional icon background and RGB backup persistence; direct right-click, exclusive spheres throughout motion, collapsed return; radial settings branches, RGB preview/cancel/apply, and drag threshold; retained root and ancestor settings, matched circular radius, shared forward and reverse branch reveal, live radius for root and nested branches and styled sliders, short stems and native masks, staged animated tray hide, native hide/reveal and explicit tray exit; complete caption regions with a stationary pointer; custom motion on launcher/settings main and nested rings; nested commands; passive hover, explicit mouse activation and no task-switch entry; passive normal-band dimmer protection and unaltered inactive material; DUGA tray, startup target and center wheel-click close; outside left/right clicks for shortcut menus and right-click for settings, safe shortcut replacement and radial shortcut commands; Win32 window region (closed/open/branch/settings); centered lens growth and reverse, delayed settings arcs, live native resize, settings actions/return, nested persistence and four-way fan, eight immediately visible slots, arc cues, quick add, clear background, pointer route, paging, opacity, no idle animation; DWM HRESULTs: "+ncResult+", "+transitionResult+", "+backdropResult+"");
  }

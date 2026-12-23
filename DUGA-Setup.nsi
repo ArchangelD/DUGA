@@ -6,10 +6,10 @@
 !include "Sections.nsh"
 
 !ifndef VERSION
-!define VERSION "2.74"
+!define VERSION "2.81"
 !endif
 !ifndef VERSION_FULL
-!define VERSION_FULL "2.74.0.0"
+!define VERSION_FULL "2.81.0.0"
 !endif
 !ifndef APP_EXE
 !define APP_EXE "DUGA.exe"
@@ -92,6 +92,11 @@ Section "$(CoreName)" SEC_CORE
   IfErrors install_failed
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   IfErrors install_failed
+  ; Only migrate an already enabled startup entry owned by this installation.
+  ReadRegStr $0 HKCU "${RUN_KEY}" "FrostLineLens"
+  StrCmp $0 '$\"$INSTDIR\DUGA.exe$\"' 0 +2
+    WriteRegStr HKCU "${RUN_KEY}" "FrostLineLens" '$\"$INSTDIR\DUGA.exe$\" --startup'
+  ClearErrors
   CreateDirectory "$SMPROGRAMS\DUGA"
   CreateShortcut "$SMPROGRAMS\DUGA\DUGA.lnk" "$INSTDIR\DUGA.exe"
   CreateShortcut "$SMPROGRAMS\DUGA\Uninstall DUGA.lnk" "$INSTDIR\Uninstall.exe"
@@ -151,7 +156,9 @@ Section "Uninstall"
   IfFileExists "$INSTDIR\DUGA.exe" remove_failed
   ; Do not remove a startup entry pointing at a portable copy.
   ReadRegStr $0 HKCU "${RUN_KEY}" "FrostLineLens"
-  StrCmp $0 '$\"$INSTDIR\DUGA.exe$\"' 0 +2
+  StrCmp $0 '$\"$INSTDIR\DUGA.exe$\"' startup_remove
+  StrCmp $0 '$\"$INSTDIR\DUGA.exe$\" --startup' 0 +2
+  startup_remove:
     DeleteRegValue HKCU "${RUN_KEY}" "FrostLineLens"
   ; Delete only our own shortcuts and files. Never remove the user data folder.
   Delete "$SMPROGRAMS\DUGA\DUGA.lnk"

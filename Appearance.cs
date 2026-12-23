@@ -48,7 +48,7 @@ sealed partial class LensWindow {
   var tint=EffectiveIconColor;
   bool dark=tint.HasValue&&(54*tint.Value.R+183*tint.Value.G+19*tint.Value.B)<256*86;
   var image=(Image)grid.Children[2];
-  bool colorWindows=iconLook==IconLook.Windows&&image.Visibility==Visibility.Visible;
+  bool colorWindows=image.Visibility==Visibility.Visible&&(iconLook==IconLook.Windows||(image.Tag is IconArtState&&((IconArtState)image.Tag).Custom!=null));
   plate.Fill=iconBackground?(dark&&!colorWindows?BrushFrom("#90CCD6E0"):BrushFrom("#241D1E21")):ShortcutHitFill;
   plate.Stroke=!iconBackground?Brushes.Transparent:grid is IconPlateGrid?Linear("#19434447","#293A3C41"):button.IsMouseOver||button.IsKeyboardFocused?(Brush)BrushFrom("#8A8B92"):Linear("#19434447","#293A3C41");
   var smooth=grid as IconPlateGrid;if(smooth!=null){smooth.HoverColor=dark?Color.FromRgb(57,65,76):Color.FromRgb(194,213,233);smooth.Refresh();}
@@ -65,7 +65,7 @@ sealed partial class LensWindow {
   outlineIcons.Clear();grayIcons.Clear();
   foreach(var item in items)if(item!=null){PaintGlyph(item);UpdateIcon(Array.IndexOf(items,item));}
   foreach(var layer in ShownSettings())foreach(var n in layer.Nodes)PaintGlyph(n.Button);
-  foreach(var visual in ShownWingVisuals()){var b=visual as Button;if(b!=null)SetArt(b,b.Tag as string);}
+  foreach(var visual in ShownWingVisuals()){var b=visual as Button;if(b!=null){var s=ButtonIconState(b);SetArt(b,b.Tag as string,s==null?null:s.Custom,s==null?null:s.BranchLink);}}
  }
  readonly Dictionary<ImageSource,ImageSource> grayIcons=new Dictionary<ImageSource,ImageSource>();
  readonly Dictionary<ImageSource,ImageSource> outlineIcons=new Dictionary<ImageSource,ImageSource>();
@@ -77,7 +77,7 @@ sealed partial class LensWindow {
   iconBackground=(string)root.Attribute("iconBackground")!="0";
   int contrast;wallpaperContrast=int.TryParse((string)root.Attribute("wallpaperContrast"),out contrast)&&contrast>=0&&contrast<=3?(WallpaperContrast)contrast:WallpaperContrast.Custom;
   UpdateWallpaperBrushes();
-  LoadOrbStyle(root);LoadRevealMode(root);LoadMotionStyle(root);
+  LoadOrbStyle(root);LoadRevealMode(root);LoadMotionStyle(root);LoadIconHoverStyle(root);
   LoadLayoutDimensions(root);
   int value;iconLook=int.TryParse((string)root.Attribute("iconLook"),out value)&&value>=0&&value<=2?(IconLook)value:IconLook.Windows;
   iconTint=null;iconDraft=null;Color parsed;
@@ -91,7 +91,7 @@ sealed partial class LensWindow {
   if(focusBackdrop)root.SetAttributeValue("focusBackdrop","1");
   if(parallelArcs)root.SetAttributeValue("parallelArcs","1");
   root.SetAttributeValue("iconBackground",iconBackground?"1":"0");
-  StoreOrbStyle(root);StoreRevealMode(root);StoreMotionStyle(root);
+  StoreOrbStyle(root);StoreRevealMode(root);StoreMotionStyle(root);StoreIconHoverStyle(root);
   StoreLayoutDimensions(root);
   root.SetAttributeValue("iconLook",(int)iconLook);
   if(wallpaperContrast!=WallpaperContrast.Custom)root.SetAttributeValue("wallpaperContrast",(int)wallpaperContrast);
@@ -120,7 +120,7 @@ sealed partial class LensWindow {
  }
  // Request a good original frame for the actual physical art size. Bucket changes
  // are rare; animation does not change layout Width/Height and never re-extracts icons.
- sealed class IconArtState{internal string Target;internal IconLook Look;internal int Bucket;}
+ sealed class IconArtState{internal string Target,Custom;internal Branch BranchLink;internal IconLook Look;internal int Bucket;}
  static int ArtBucket(Image art){
   var dpi=VisualTreeHelper.GetDpi(art);
   double w=double.IsNaN(art.Width)?Math.Max(22,art.ActualWidth):art.Width;

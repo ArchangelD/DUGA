@@ -49,8 +49,8 @@ sealed partial class LensWindow {
   }
   if(wingOpenings.Count==0)CompositionTarget.Rendering-=OnWingOpening;
  }
- void StopAllWingOpenings(){
-  foreach(var state in wingOpenings)RenderWingOpening(state.Strip,state.Style,state.Parent,1);
+ void StopAllWingOpenings(bool settle=true){
+  if(settle)foreach(var state in wingOpenings)RenderWingOpening(state.Strip,state.Style,state.Parent,1);
   wingOpenings.Clear();CompositionTarget.Rendering-=OnWingOpening;
  }
  static double MotionAngle(Vector axis,Vector ray){

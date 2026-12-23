@@ -70,7 +70,7 @@ sealed partial class LensWindow {
   stroke.Path.Data=new PathGeometry(new[]{figure}){Transform=new TranslateTransform(FrameX,FrameY)};
   var tip=new Ellipse{Fill=branchTipTone,IsHitTestVisible=false};
   Place(tip,end.X-1.6,end.Y-1.6,3.2,3.2);
-  var button=RoundButton(size,false,paths[(parent+index)%paths.Length]);button.Tag=link.Target;SetArt(button,link.Target);
+  var button=RoundButton(size,false,paths[(parent+index)%paths.Length]);button.Tag=link.Target;SetArt(button,link.Target,link.Icon,link);
   var content=(Grid)button.Content;var image=(Image)content.Children[2];var glyph=(Path)content.Children[1];
   image.Width=image.Height=22*size/WingDefaultIconSize;glyph.Width=glyph.Height=16*size/WingDefaultIconSize;
   Place(button,at.X-size/2,at.Y-size/2,size,size);Canvas.SetZIndex(button,group==null?4:5);

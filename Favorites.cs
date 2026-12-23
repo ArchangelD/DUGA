@@ -93,7 +93,7 @@ sealed partial class LensWindow {
   foreach(var target in favoriteTargets){
    string name;if(!FavoriteLabel(target,out name))continue;
    var text=name;
-   var b=RoundButton(25,false,FallbackGlyph(target));b.Tag=target;SetArt(b,target);
+   var b=RoundButton(25,false,FallbackGlyph(target));b.Tag=target;SetArt(b,target,CustomForTarget(target));
    var art=(Image)((Grid)b.Content).Children[2];art.Width=art.Height=16;
    b.ToolTip=text;System.Windows.Automation.AutomationProperties.SetName(b,text);
    b.Click+=(s,e)=>RunShortcut(target,text);

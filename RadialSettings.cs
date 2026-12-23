@@ -29,34 +29,51 @@ sealed partial class LensWindow {
   Place(closeCue,(W-cueSize)/2,(H-cueSize)/2,cueSize,cueSize);
   Canvas.SetZIndex(closeCue,6);
   closeCue.Click+=(s,e)=>{HideCloseCue();BeginExitMotion();};
-  settingDisk.MouseRightButtonUp+=SettingsCloseGesture;
-  closeCue.MouseRightButtonUp+=SettingsCloseGesture;
-  orb.PreviewMouseDown+=LauncherCloseGesture;closeCue.PreviewMouseDown+=LauncherCloseGesture;
+  settingDisk.MouseRightButtonUp+=CenterRightGesture;
+  closeCue.MouseRightButtonUp+=CenterRightGesture;
+  orb.PreviewMouseDown+=LauncherCloseGesture;settingDisk.PreviewMouseDown+=LauncherCloseGesture;closeCue.PreviewMouseDown+=LauncherCloseGesture;
  }
  readonly System.Diagnostics.Stopwatch exitClock=new System.Diagnostics.Stopwatch();
  readonly ScaleTransform exitScale=new ScaleTransform(1,1);
  double exitFrom,exitExtraFrom;
  Button exitDisk;
- bool exiting;
- void BeginExitMotion(){
+ bool exiting,centerFolding;
+ SettingLayer[] centerFoldLayers=new SettingLayer[0];
+ readonly System.Collections.Generic.Dictionary<FrameworkElement,double> centerFoldWing=new System.Collections.Generic.Dictionary<FrameworkElement,double>();
+ void BeginExitMotion(bool foldOnly=false){
   if(exiting)return;
   HideCloseCue();
-  if(!testMode&&!SystemParameters.ClientAreaAnimation){FinishHideToTray();return;}
+  centerFolding=foldOnly;
+  if(!testMode&&!SystemParameters.ClientAreaAnimation){if(foldOnly)FinishCenterFold();else FinishHideToTray();return;}
   exiting=true;SyncFocusBackdrop();StopSphereMorph();StopCascadeMotion();ClearCascadeFolds();
-  foreach(var layer in cascade)layer.ReverseFrom=layer.MotionTime;
+  if(foldOnly){
+   StopAllWingOpenings(false);StopWingScroll();StopThirdScroll();StopShortcutMicroMotion();
+   centerFoldLayers=ShownSettings().ToArray();
+   centerFoldWing.Clear();
+   foreach(var visual in ShownWingVisuals().Distinct())centerFoldWing[visual]=visual.Opacity;
+   foreach(var layer in centerFoldLayers)layer.ReverseFrom=layer.MotionTime;
+  }else foreach(var layer in cascade)layer.ReverseFrom=layer.MotionTime;
   exitFrom=phase;exitExtraFrom=extraPhase;exitDisk=settingMode?settingDisk:orb;
   closeTimer.Stop();CancelIdle();StopMotion();open=false;
   canvas.IsHitTestVisible=false;UpdateBadge();
   colorValue.Visibility=Visibility.Collapsed;channelSlider.Visibility=Visibility.Collapsed;HideSizeSlider();
   exitDisk.RenderTransformOrigin=new Point(.5,.5);
   exitDisk.RenderTransform=exitScale;
-  if(testMode){closeCueInvokedInTest=true;RenderExitFrame(0);return;}
+  if(testMode&&(!foldOnly||!idleNativeTest)){
+   if(foldOnly){RenderExitFrame(270);FinishCenterFold();return;}
+   closeCueInvokedInTest=true;RenderExitFrame(0);return;
+  }
   exitClock.Restart();
   CompositionTarget.Rendering+=OnExitFrame;
  }
  void RenderExitFrame(double ms){
   double fold=Clamp(ms/270);
   RenderMotion(exitFrom*(1-fold),exitExtraFrom*(1-fold));
+  if(centerFolding){
+   foreach(var layer in centerFoldLayers)RenderCascadeOpen(layer,layer.ReverseFrom*(1-fold),false);
+   foreach(var pair in centerFoldWing)pair.Key.Opacity=pair.Value*(1-fold);
+   QueueMask();return;
+  }
   RenderCascadeExit(ms);
   double shrink=Clamp((ms-270)/170);
   double size=1-shrink*shrink;
@@ -66,10 +83,12 @@ sealed partial class LensWindow {
  void OnExitFrame(object sender,EventArgs e){
   double ms=exitClock.Elapsed.TotalMilliseconds;
   RenderExitFrame(ms);
-  if(ms>=440)FinishHideToTray();
+  if(centerFolding){if(ms>=270)FinishCenterFold();}
+  else if(ms>=440)FinishHideToTray();
  }
  // The orb cross is a hide operation. Only the explicit tray exit closes the WPF window.
  void FinishHideToTray(){
+  centerFolding=false;centerFoldLayers=new SettingLayer[0];centerFoldWing.Clear();
   MarkWidgetHidden();
   StopExitMotion();
   HideCloseCue();
@@ -110,14 +129,28 @@ sealed partial class LensWindow {
   settingDisk.RenderTransform=Transform.Identity;settingDisk.Opacity=1;
   open=true;RefreshPage();
  }
- void SettingsCloseGesture(object sender,MouseButtonEventArgs e){
-  if(e.ChangedButton!=MouseButton.Right||exiting)return;
-  if(!settingMode){if(sender==closeCue){e.Handled=true;SwitchSettings(true);}return;}
+ void CenterRightGesture(object sender,MouseButtonEventArgs e){
+  if(e.ChangedButton!=MouseButton.Right)return;
   e.Handled=true;
-  ToggleCloseCue();
+  if(exiting||menuOpen||shortcutOrganizerOpen||!IsEnabled||idleMoveLoop||IsMouseCaptureWithin||draggingItem!=null||wingDragRoot>=0)return;
+  HideCloseCue();
+  if(settingMode||open||phase>.001||extraPhase>.001||CommandsOpen||activeWing>=0||cascade.Count>0||parkedSettings.Count>0||folding.Count>0){
+   BeginExitMotion(true);
+  }else SwitchSettings(true);
+ }
+ void FinishCenterFold(){
+  StopExitMotion();centerFolding=false;centerFoldLayers=new SettingLayer[0];centerFoldWing.Clear();
+  exiting=false;open=false;pinned=false;canvas.IsHitTestVisible=true;
+  orb.RenderTransform=settingDisk.RenderTransform=Transform.Identity;
+  orb.Opacity=settingDisk.Opacity=1;exitScale.ScaleX=exitScale.ScaleY=1;
+  EndWingDrag();CloseShortcutCommands(false);
+  if(settingMode)SwitchSettings(false);
+  else{RemoveWing();ClearCascadeFolds();RefreshPage();SyncPopupInput();SyncFocusBackdrop();}
+  // Unlike an idle fold, retain the latch until pointer exit or explicit click.
+  idleHoverAnchor=null;suppressHover=true;closeTimer.Stop();CancelIdle();QueueMask();
  }
  void LauncherCloseGesture(object sender,MouseButtonEventArgs e){
-  if(e.ChangedButton!=MouseButton.Middle||settingMode||exiting)return;
+  if(e.ChangedButton!=MouseButton.Middle||exiting)return;
   e.Handled=true;ToggleCloseCue();
  }
  void ToggleCloseCue(){
@@ -171,6 +204,8 @@ sealed partial class LensWindow {
   if(p==SettingPage.View&&idx<3)return (iconLook==(IconLook)idx?"✓ ":"")+ViewNames[idx];
   if(p==SettingPage.ReflectionPattern)return (PatternChoices[idx]==ActiveLightPattern?"✓ ":"")+PatternNames[idx];
   if(p==SettingPage.MotionStyle)return (idx==(int)motionStyle?"✓ ":"")+MotionStyleNames[idx];
+  if(p==SettingPage.HoverStyle)return (idx==(int)iconHoverStyle?"✓ ":"")+IconHoverStyleNames[idx];
+  if(p==SettingPage.Reveal&&idx==7)return RevealNames[idx];
   if(p==SettingPage.Reveal&&idx==6)return IdleLabel;
   if(p==SettingPage.Reveal&&idx==5)return RevealNames[idx];
   if(p==SettingPage.Reveal&&idx==4)return FocusBackdropText;
@@ -251,7 +286,7 @@ sealed partial class LensWindow {
   using(var f=File.Create(System.IO.Path.ChangeExtension(file,null)+suffix+".png"))enc.Save(f);
  }
 
- enum SettingPage { Root, View, Color, Palette, Shortcuts, Backup, Contrast, Geometry, Reveal, CommandRoot, CommandAdd, CommandReplace, CommandGroup, Position, OrbStyle, MotionStyle, ReflectionPattern }
+ enum SettingPage { Root, View, Color, Palette, Shortcuts, Backup, Contrast, Geometry, Reveal, CommandRoot, CommandAdd, CommandReplace, CommandGroup, Position, OrbStyle, MotionStyle, ReflectionPattern, HoverStyle }
  SettingPage settingsPage;
  Button colorValue;
  Slider channelSlider;
@@ -263,7 +298,7 @@ sealed partial class LensWindow {
  static string[] TintNames {get{return new[]{ L10n.T("Серый","Gray"),L10n.T("Лагуна","Lagoon"),L10n.T("Лёд","Ice"),L10n.T("Аметист","Amethyst"),L10n.T("Янтарь","Amber"),L10n.T("HEX из буфера","HEX from clipboard") };}}
  static string[] ColorNames {get{return new[]{ L10n.T("Красный","Red"),L10n.T("Зелёный","Green"),L10n.T("Синий","Blue"),L10n.T("Палитра","Palette"),L10n.T("Вставить HEX","Paste HEX"),L10n.T("Применить","Apply") };}}
  static string[] ViewNames {get{return new[]{ L10n.T("Значки Windows","Windows icons"),L10n.T("Контуры","Outline icons"),L10n.T("Монохром","Monochrome"),L10n.T("Цвет шара","Orb color"),L10n.T("Стиль шара","Orb style"),L10n.T("Цвет значков","Icon color"),L10n.T("Контраст","Contrast"),L10n.T("Раскрытие","Reveal"),L10n.T("Фон значков","Icon backgrounds"),L10n.T("Язык","Language") };}}
- static string[] RevealNames {get{return new[]{ L10n.T("При наведении","On hover"),L10n.T("По клику","On click"),RevealShortcut,L10n.T("Несколько дуг","Multiple arcs"),L10n.T("Расфокус фона","Background blur"),L10n.T("Анимация","Animation"),L10n.T("Автосворачивание","Auto-collapse") };}}
+ static string[] RevealNames {get{return new[]{ L10n.T("При наведении","On hover"),L10n.T("По клику","On click"),RevealShortcut,L10n.T("Несколько дуг","Multiple arcs"),L10n.T("Расфокус фона","Background blur"),L10n.T("Анимация","Animation"),L10n.T("Автосворачивание","Auto-collapse"),L10n.T("Анимация наведения","Hover animation") };}}
  static string[] ContrastNames {get{return new[]{ L10n.T("Мой стиль","Custom"),L10n.T("Для тёмных обоев","For dark wallpapers"),L10n.T("Для светлых обоев","For light wallpapers"),L10n.T("Ярко-белый","Bright white") };}}
  static string[] IconPresetNames {get{return new[]{ L10n.T("Светлый","Light"),L10n.T("Тёмный","Dark"),L10n.T("Серые","Gray"),L10n.T("Чёрные","Black"),L10n.T("Лагуна","Lagoon"),L10n.T("Лёд","Ice"),L10n.T("Аметист","Amethyst"),L10n.T("HEX из буфера","HEX from clipboard") };}}
  static Color IconPreset(int i){return i==0?LightGlyph:i==1?DarkGlyph:i==2?GrayGlyph:i==3?Colors.Black:Tints[i-3];}
@@ -279,6 +314,7 @@ sealed partial class LensWindow {
   switch(p){
    case SettingPage.ReflectionPattern:return PatternNames;
    case SettingPage.MotionStyle:return MotionStyleNames;
+   case SettingPage.HoverStyle:return IconHoverStyleNames;
    case SettingPage.OrbStyle:return OrbStyleNames;
    case SettingPage.View:return ViewNames;
    case SettingPage.Contrast:return ContrastNames;
@@ -306,7 +342,8 @@ sealed partial class LensWindow {
    case SettingPage.Palette:return i<BranchNames(p).Length-1?ColorGlyph:CopyGlyph;
    case SettingPage.Geometry:return GeometryGlyphs[i]; case SettingPage.Position:return i==0?settingPaths[3]:CenterGlyph;
    case SettingPage.MotionStyle:return i==(int)motionStyle?CheckGlyph:i==0?settingPaths[7]:i==1?"M4 16 Q12 2 20 16 M12 9 L12 4":i==2?"M12 19 L5 7 M12 19 L12 3 M12 19 L19 7":"M12 3 A9 9 0 1 1 11.99 3 M7 12 L17 12";
-   case SettingPage.Reveal:return i==6?(autoFold?CheckGlyph:"M12 3 A9 9 0 1 1 11.99 3 M12 7 L12 12 16 15"):i==5?"M4 16 Q12 2 20 16 M4 16 L7 13 M12 9 L12 5 M20 16 L17 13":(i==4?focusBackdrop:i==3?parallelArcs:i==(int)revealMode)?CheckGlyph:settingPaths[7];
+   case SettingPage.HoverStyle:return i==(int)iconHoverStyle?CheckGlyph:IconHoverGlyph(i);
+   case SettingPage.Reveal:return i==7?IconHoverGlyph(0):i==6?(autoFold?CheckGlyph:"M12 3 A9 9 0 1 1 11.99 3 M12 7 L12 12 16 15"):i==5?"M4 16 Q12 2 20 16 M4 16 L7 13 M12 9 L12 5 M20 16 L17 13":(i==4?focusBackdrop:i==3?parallelArcs:i==(int)revealMode)?CheckGlyph:settingPaths[7];
    case SettingPage.Shortcuts:return i==0?FileGlyph:i==1?FolderGlyph:i==2?VirtualGlyph:i==3?CopyGlyph:ArrowGlyph;
    case SettingPage.Backup:return i==2?FolderGlyph:i==0?ArrowGlyph:"M12 20 L12 7 M7 12 L12 7 17 12 M4 4 L20 4";
    default:return settingPaths[i];
@@ -351,7 +388,7 @@ sealed partial class LensWindow {
    case SettingPage.Root:SwitchSettings(false);break;
    case SettingPage.Palette:GoToSettingsPage(SettingPage.Color);break;
    case SettingPage.ReflectionPattern:GoToSettingsPage(SettingPage.OrbStyle);break;
-   case SettingPage.MotionStyle:GoToSettingsPage(SettingPage.Reveal);break;
+   case SettingPage.MotionStyle:case SettingPage.HoverStyle:GoToSettingsPage(SettingPage.Reveal);break;
    case SettingPage.Color:case SettingPage.Contrast:case SettingPage.Reveal:case SettingPage.OrbStyle:GoToSettingsPage(SettingPage.View);break;
    default:GoToSettingsPage(SettingPage.Root);break;
   }
@@ -400,8 +437,9 @@ sealed partial class LensWindow {
     break;
    case SettingPage.Shortcuts:if(i<2)AddSlot(i==1);else if(i==2)EditVirtualShortcut();else OpenShortcutOrganizer(i==4);break;
    case SettingPage.Geometry:SelectDimension(i);break; case SettingPage.Position:MoveWidget(i==1);break;
-   case SettingPage.Reveal:if(i==6){ToggleIdle();break;}if(i==5){GoToSettingsPage(settingsPage==SettingPage.MotionStyle?SettingPage.Reveal:SettingPage.MotionStyle);break;}if(i==4)ToggleFocusBackdrop();else if(i==3)ToggleParallelArcs();else ApplyRevealMode((LensRevealMode)i);RefreshCascade();break;
+   case SettingPage.Reveal:if(i==7){GoToSettingsPage(settingsPage==SettingPage.HoverStyle?SettingPage.Reveal:SettingPage.HoverStyle);break;}if(i==6){ToggleIdle();break;}if(i==5){GoToSettingsPage(settingsPage==SettingPage.MotionStyle?SettingPage.Reveal:SettingPage.MotionStyle);break;}if(i==4)ToggleFocusBackdrop();else if(i==3)ToggleParallelArcs();else ApplyRevealMode((LensRevealMode)i);RefreshCascade();break;
    case SettingPage.MotionStyle:motionStyle=(WingMotionStyle)i;SaveSettings();RefreshCascade();break;
+   case SettingPage.HoverStyle:ClearShortcutHovers();iconHoverStyle=(IconHoverStyle)i;SaveSettings();RefreshCascade();break;
    case SettingPage.Backup:
     if(i==0)ExportBackup();
     else if(i==1)ImportBackup();
@@ -424,7 +462,7 @@ sealed partial class LensWindow {
 
 
  static SettingPage ParentPage(SettingPage p){
-  return p==SettingPage.ReflectionPattern?SettingPage.OrbStyle:p==SettingPage.MotionStyle?SettingPage.Reveal:p==SettingPage.Color||p==SettingPage.Contrast||p==SettingPage.Reveal||p==SettingPage.OrbStyle?SettingPage.View:p==SettingPage.Palette?SettingPage.Color:SettingPage.Root;
+  return p==SettingPage.ReflectionPattern?SettingPage.OrbStyle:(p==SettingPage.MotionStyle||p==SettingPage.HoverStyle)?SettingPage.Reveal:p==SettingPage.Color||p==SettingPage.Contrast||p==SettingPage.Reveal||p==SettingPage.OrbStyle?SettingPage.View:p==SettingPage.Palette?SettingPage.Color:SettingPage.Root;
  }
  Point BranchParent(SettingPage p){
   if(IsShortcutCommandPage(p))return ShortcutCommandAnchor(p);
@@ -432,7 +470,7 @@ sealed partial class LensWindow {
   if(p==SettingPage.Shortcuts)return centers[2];
   if(p==SettingPage.Backup)return centers[5];
   if(p==SettingPage.Geometry)return centers[7]; if(p==SettingPage.Position)return centers[3];
-  return cascade[cascade.Count-1].Nodes[p==SettingPage.ReflectionPattern?PatternIndex:p==SettingPage.MotionStyle?5:p==SettingPage.OrbStyle?4:p==SettingPage.Reveal?7:p==SettingPage.Contrast?6:p==SettingPage.Color&&editingIconTint?5:3].Center;
+  return cascade[cascade.Count-1].Nodes[p==SettingPage.ReflectionPattern?PatternIndex:p==SettingPage.MotionStyle?5:p==SettingPage.HoverStyle?7:p==SettingPage.OrbStyle?4:p==SettingPage.Reveal?7:p==SettingPage.Contrast?6:p==SettingPage.Color&&editingIconTint?5:3].Center;
  }
  static Vector Rotate(Vector axis,double degrees){
   double rad=degrees*Math.PI/180,c=Math.Cos(rad),s=Math.Sin(rad);
@@ -473,6 +511,11 @@ sealed partial class LensWindow {
    glyph.Visibility=art.Source==null?Visibility.Visible:Visibility.Collapsed;
   }
  }
+ void RefreshNavigation(SettingLayer added){
+  if(added!=null){for(int i=0;i<added.Nodes.Length;i++)DrawCascadeItem(added.Nodes[i],added.Page,i);LayoutSettingsLabels(added,true);ProtectLineGroups(added);}
+  else hiddenSettingsLabels.RemoveWhere(label=>!canvas.Children.Contains(label));
+  QueueMask();
+ }
  void RefreshCascade(){
   foreach(var layer in ShownSettings())for(int i=0;i<layer.Nodes.Length;i++)DrawCascadeItem(layer.Nodes[i],layer.Page,i);
   if(settingMode)LayoutSettingsLabels();
@@ -483,17 +526,19 @@ sealed partial class LensWindow {
   CompositionTarget.Rendering-=OnCascadeFrame;cascadeFrameStamp=null;
  }
  void OnCascadeFrame(object sender,EventArgs args){
-  if(cascade.Count==0||!cascade[cascade.Count-1].Opening){StopCascadeMotion();return;}
-  var layer=cascade[cascade.Count-1];var stamp=((RenderingEventArgs)args).RenderingTime;
+  if(!ShownSettings().Any(l=>l.Opening)){StopCascadeMotion();return;}
+  var stamp=((RenderingEventArgs)args).RenderingTime;
   // Do not bill time spent constructing controls or fitting the work area to the
   // reveal. Start on its first composition and never skip directly to the end
   // if the dispatcher was temporarily blocked (e.g. moving across displays).
   if(cascadeFrameStamp==stamp)return;
   double step=cascadeFrameStamp.HasValue?Limit((stamp-cascadeFrameStamp.Value).TotalMilliseconds,0,42):1000.0/60;
-  cascadeFrameStamp=stamp;double time=layer.MotionTime+step;
-  RenderCascadeOpen(cascade[cascade.Count-1],time);
-  if(layer.Style==WingMotionStyle.Fan||layer.Style==WingMotionStyle.Glass)QueueMask();
-  if(time>=RevealDuration){StopCascadeMotion();QueueMask();}
+  cascadeFrameStamp=stamp;
+  bool mask=false;foreach(var layer in ShownSettings().Where(l=>l.Opening).ToArray()){
+   RenderCascadeOpen(layer,layer.MotionTime+step);
+   if(layer.Style==WingMotionStyle.Fan||layer.Style==WingMotionStyle.Glass||!layer.Opening)mask=true;
+  }
+  if(mask)QueueMask();if(!ShownSettings().Any(l=>l.Opening))StopCascadeMotion();
  }
  // The root still uses its own trailing-stroke timing. A settings branch has a
  // different rhythm: its icons fade in alongside their stems rather than all in
@@ -566,8 +611,8 @@ sealed partial class LensWindow {
   var end=hub+Rotate(axis,to)*radius;
   return MakeBranchStroke(start,new ArcSegment(end,new Size(radius,radius),0,false,to>from?SweepDirection.Clockwise:SweepDirection.Counterclockwise,true),begin,finish,.48);
  }
- void AddCascadeLayer(SettingPage target,double? renderAt=null,bool batch=false){
-  if(cascade.Count>0&&cascade[cascade.Count-1].Opening)RenderCascadeOpen(cascade[cascade.Count-1],RevealDuration);
+ void AddCascadeLayer(SettingPage target,double? renderAt=null,bool batch=false,bool readableTail=true,bool stableNavigation=false){
+  if(!stableNavigation&&cascade.Count>0&&cascade[cascade.Count-1].Opening)RenderCascadeOpen(cascade[cascade.Count-1],RevealDuration);
   RemoveFoldingPage(target);
   var parent=BranchParent(target);
   var origin=cascade.Count==0?new Point(W/2,H/2):cascade[cascade.Count-1].Hub;
@@ -576,8 +621,11 @@ sealed partial class LensWindow {
   const double size=32;
   int rootIndex=Array.IndexOf(centers,parent);
   double startDistance=cascade.Count==0&&rootIndex>=0?items[rootIndex].Width/2+2:cascade.Count==0?22:18;
-  var prior=ExistingSettingClearance();
-  var plan=ChooseSettingPlan(target,parent,origin,area,startDistance,settingMode?settingsEdgeFactor:1,prior,cascade.Count>0||parkedSettings.Count>0);
+  var prior=ExistingSettingClearance(stableNavigation);
+  bool search=cascade.Count>0||parkedSettings.Count>0;
+  var plan=ChooseSettingPlan(target,parent,origin,area,startDistance,settingMode?settingsEdgeFactor:1,prior,search,readableTail,false,stableNavigation);
+  if(stableNavigation&&!search&&(!plan.Fits||plan.NodeHits>0))
+   plan=ChooseSettingPlan(target,parent,origin,area,startDistance,settingMode?settingsEdgeFactor:1,prior,true,true,false,true);
   double tilt=plan.Tilt,radius=plan.Radius,outset=plan.Outset;var axis=plan.Axis;var hub=plan.Hub;
   var layer=new SettingLayer{Page=target,Nodes=new SettingNode[count],Hub=hub};
   const double rimStart=.12,rimGap=.81,rimOuter=.93;
@@ -698,7 +746,7 @@ sealed partial class LensWindow {
    RenderCascadeOpen(layer,frame,false);
    if(frame<=0){RemoveLayerVisuals(layer);folding.RemoveAt(i);removed=true;}
   }
-  if(removed){ProtectLineGroups();QueueMask();}
+  if(removed){if(!settingMode)ProtectLineGroups();QueueMask();}
  }
  void MaskCascade(IntPtr region,Matrix dpi){
   foreach(var layer in ShownSettings())MaskLayer(region,dpi,layer);
@@ -732,15 +780,16 @@ sealed partial class LensWindow {
    channel=-1;iconDraft=null;RefreshIconTint();PaintOrbTint(orbTint);
   }
   if(geometryChange){settingsPage=destination;ApplyLayoutDimensions();}
-  int existing=cascade.FindIndex(x=>x.Page==destination);
+  int existing=cascade.FindIndex(x=>x.Page==destination);SettingLayer added=null;
   if(destination==SettingPage.Root)TrimCascade(0);
   else if(existing>=0)TrimCascade(existing+1);
   else{
    var parent=ParentPage(destination);
    TrimCascade(parent==SettingPage.Root?0:cascade.FindIndex(x=>x.Page==parent)+1);
-   AddCascadeLayer(destination,null,true);
+   AddCascadeLayer(destination,null,true,true,true);added=cascade.Last();
   }
-  settingsPage=destination;if(destination!=SettingPage.Geometry)sizeSelection=-1;UpdateSizeSlider();UpdateColorControls();RefitOpenedSettings(false,true);RefreshCascade();QueueMask();
+  settingsPage=destination;if(destination!=SettingPage.Geometry)sizeSelection=-1;UpdateSizeSlider();UpdateColorControls();RefreshNavigation(added);
+  if(!testMode&&ShownSettings().Any(l=>l.Opening)){CompositionTarget.Rendering-=OnCascadeFrame;CompositionTarget.Rendering+=OnCascadeFrame;}
  }
  void ClickCascade(SettingPage p,int i){
   cascade.Find(layer=>layer.Page==p).Nodes[i].Button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -889,8 +938,10 @@ sealed partial class LensWindow {
   ClickCascade(SettingPage.View,1);
   Check(iconLook==IconLook.Outline&&settingsPage==SettingPage.View,"outline selection in place");
   RenderCascadeOpen(first,249);
+  double openingOpacity=first.Nodes[0].Button.Opacity;var openingStem=first.Nodes[3].Stem.Path.Data;var openingCenter=first.Nodes[3].Center;
   ClickCascade(SettingPage.View,3);
-  Check(!first.Opening&&first.Nodes[0].Button.Opacity==1,"starting the next tier settles the previous one");
+  Check(first.Opening&&first.MotionTime==249&&first.Nodes[0].Button.Opacity==openingOpacity&&first.Nodes[3].Center==openingCenter&&Object.ReferenceEquals(openingStem,first.Nodes[3].Stem.Path.Data),"opening a child preserves prior in-flight geometry and animation progress");
+  RenderCascadeOpen(first,RevealDuration);
   AssertBranchBearing(cascade[1],first.Nodes[3].Center,first.Hub);
   Check(cascade.Count==2&&settingsPage==SettingPage.Color&&colorValue.Visibility==Visibility.Visible&&orb.Visibility==Visibility.Collapsed&&cascade[0].Nodes[3].Button==viewButton,"Color extends View and retains prior branch controls");
   Check(ApplyNativeMask()&&NativeIncludes(cascade[1].Nodes[3].Center),"native visible branch has a hit area");
@@ -926,8 +977,9 @@ sealed partial class LensWindow {
   backQuick.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
   Check(settingsPage==SettingPage.View&&orbTint==keepTint&&colorValue.Visibility==Visibility.Collapsed,"back cancels tint preview");
   RenderCascadeOpen(first,249);
+  double oldOpening=first.MotionTime;var oldStem=first.Nodes[3].Stem.Path.Data;
   ClickCascade(SettingPage.View,3);
-  Check(!first.Opening&&first.Nodes[0].Button.Opacity==1,"starting the next tier settles the previous one");ClickCascade(SettingPage.Color,5);
+  Check(first.Opening&&first.MotionTime==oldOpening&&Object.ReferenceEquals(oldStem,first.Nodes[3].Stem.Path.Data),"reopening child never snaps the parent to a new frame");RenderCascadeOpen(first,RevealDuration);ClickCascade(SettingPage.Color,5);
   Check(settingsPage==SettingPage.View&&orbTint.HasValue,"apply stores tint");
   var keepIcon=iconTint;var changedOrb=orbTint;
   ClickCascade(SettingPage.View,5);ClickCascade(SettingPage.Color,3);ClickCascade(SettingPage.Palette,1);

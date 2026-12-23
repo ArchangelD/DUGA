@@ -275,12 +275,13 @@ sealed partial class LensWindow {
   Check(FindDisplay(new WidgetSlot("x"){Monitor="__DUGA_DISCONNECTED_TEST__"},Forms.Screen.AllScreens)==null,"missing monitor cannot silently remap");
   var one=new LensWindow(true,a,folder);var two=new LensWindow(true,b,folder);
   try{
-   one.labels[0]="Widget A";two.labels[0]="Widget B";one.layoutSize[0]=GeometryDefaults[0];two.layoutSize[0]=GeometryMax[0];one.glassOpacity=.8;two.glassOpacity=.95;
+   one.labels[0]="Widget A";two.labels[0]="Widget B";one.layoutSize[0]=GeometryDefaults[0];two.layoutSize[0]=GeometryMax[0];one.glassOpacity=.8;two.glassOpacity=.95;one.iconHoverStyle=IconHoverStyle.SoftGlow;two.iconHoverStyle=IconHoverStyle.Off;
    Directory.CreateDirectory(Path.GetDirectoryName(one.config));Directory.CreateDirectory(Path.GetDirectoryName(two.config));
    var doc1=one.StateDoc();doc1.SetAttributeValue("language",L10n.Code);var doc2=two.StateDoc();doc2.SetAttributeValue("language",L10n.Code);
    BackupCodec.WriteAtomic(one.config,doc1);BackupCodec.WriteAtomic(two.config,doc2);
-   one.labels[0]="temporary";two.labels[0]="temporary";one.LoadSettings(SystemParameters.WorkArea);two.LoadSettings(SystemParameters.WorkArea);
+   one.labels[0]="temporary";two.labels[0]="temporary";one.iconHoverStyle=IconHoverStyle.Sweep;two.iconHoverStyle=IconHoverStyle.Sweep;one.LoadSettings(SystemParameters.WorkArea);two.LoadSettings(SystemParameters.WorkArea);
    Check(one.config!=two.config&&one.labels[0]=="Widget A"&&two.labels[0]=="Widget B"&&one.glassOpacity==.8&&two.glassOpacity==.95&&one.layoutSize[0]!=two.layoutSize[0],"independent settings, shortcuts and sizes round-trip");
+   Check(one.iconHoverStyle==IconHoverStyle.SoftGlow&&two.iconHoverStyle==IconHoverStyle.Off,"independent hover appearance per widget round-trip");
    var h1=new WindowInteropHelper(one).EnsureHandle();var h2=new WindowInteropHelper(two).EnsureHandle();
    Check(h1!=IntPtr.Zero&&h2!=IntPtr.Zero&&h1!=h2,"two distinct native widget windows");
    one.SetOpen(true);two.SetOpen(false);

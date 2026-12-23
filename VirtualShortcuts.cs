@@ -39,16 +39,16 @@ sealed partial class LensWindow {
   if(slot<0||slot>=labels.Count)return "";
   return labels[slot].Length==0&&IsVirtualTarget(targets[slot])?VirtualTitle:labels[slot];
  }
- bool ApplyVirtualShortcut(int slot,int icon,string name){
+ bool ApplyVirtualShortcut(int slot,int icon,string name,string customIcon=null){
   name=(name??"").Trim();
-  if(!ValidVirtualName(name)||icon<0||icon>=VirtualIcons.Length)return false;
+  if(!ValidVirtualName(name)||icon<0||icon>=VirtualIcons.Length||!ValidCustomIcon(customIcon))return false;
   string target=VirtualTarget(icon);
   if(slot<0){
    if(labels.Count>=64)return false;
-   AppendRootShortcut(target,name);
+   AppendRootShortcut(target,name,customIcon);
   }else{
    if(slot>=labels.Count)return false;
-   if(labels[slot]==name&&targets[slot]==target)return true;RememberShortcutEdit();labels[slot]=name;targets[slot]=target;RefreshPage();SaveSettings();
+   if(labels[slot]==name&&targets[slot]==target&&RootIcon(slot)==customIcon)return true;RememberShortcutEdit();labels[slot]=name;targets[slot]=target;SetRootIcon(slot,customIcon);RefreshPage();SaveSettings();
   }
   return true;
  }
@@ -61,10 +61,15 @@ sealed partial class LensWindow {
   bool wasMenu=menuOpen;menuOpen=true;closeTimer.Stop();hint.Visibility=Visibility.Collapsed;
   try{
    TextBox input;
-   Func<int> choice;
-   var dialog=BuildVirtualEditor(initial,name,slot<0,out input,out choice);
+   Func<string> choice;
+   string selected=slot<0?VirtualTarget(initial):RootIcon(slot)??VirtualTarget(initial);
+   var dialog=BuildIconPicker(selected,name,slot<0,false,out input,out choice);
    dialog.Owner=this;
-   if(dialog.ShowDialog()==true)ApplyVirtualShortcut(slot,choice(),input.Text);
+   if(dialog.ShowDialog()==true){
+    string selectedIcon=choice();int preset=VirtualIconIndex(selectedIcon);
+    if(preset>=0)ApplyVirtualShortcut(slot,preset,input.Text);
+    else if(ValidCustomIcon(selectedIcon)&&selectedIcon!=null)ApplyVirtualShortcut(slot,initial,input.Text,selectedIcon);
+   }
   }finally{menuOpen=wasMenu;outsideSince=-1;Schedule();QueueMask();}
  }
  Window BuildVirtualEditor(int initial,string name,bool adding,out TextBox nameBox,out Func<int> choice){
@@ -74,7 +79,7 @@ sealed partial class LensWindow {
   var muted=high?SystemColors.WindowTextBrush:BrushFrom("#AAB1BF");
   var accent=high?SystemColors.HighlightBrush:BrushFrom("#97ADC8");
   var stroke=high?SystemColors.WindowTextBrush:BrushFrom("#4A4E58");
-  var w=new Window{Title=label,Width=356,SizeToContent=SizeToContent.Height,WindowStyle=WindowStyle.None,ResizeMode=ResizeMode.NoResize,
+  var w=new Window{Icon=DugaBrand.AtSize(32),Title=label,Width=356,SizeToContent=SizeToContent.Height,WindowStyle=WindowStyle.None,ResizeMode=ResizeMode.NoResize,
    AllowsTransparency=true,ShowInTaskbar=false,WindowStartupLocation=WindowStartupLocation.CenterOwner,
    Background=Brushes.Transparent,Foreground=ink,Topmost=Topmost,FontFamily=new FontFamily("Segoe UI"),FontSize=13};
   var body=new StackPanel();

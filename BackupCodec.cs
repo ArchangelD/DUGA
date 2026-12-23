@@ -21,6 +21,7 @@ static class BackupCodec {
   return n;
  }
  static void Target(XElement e){
+  Require(LensWindow.ValidCustomIcon((string)e.Attribute("icon")));
   string label=(string)e.Attribute("name"),s=(string)e.Attribute("path");
     if(LensWindow.IsVirtualTarget(s)){
    Require(e.Name=="slot"&&LensWindow.VirtualIconIndex(s)>=0&&LensWindow.ValidVirtualName(label));return;
@@ -40,13 +41,13 @@ static class BackupCodec {
   int count=0;
   foreach(var child in parent.Elements()){
    Require(depth<=2&&++count<=MaxChildren&&child.Name=="child");
-   Shape(child,"name","path");Target(child);allowedPaths.Add((string)child.Attribute("path"));
+   Shape(child,"name","path","icon");Target(child);allowedPaths.Add((string)child.Attribute("path"));
    ValidateChildren(child,depth+1,allowedPaths);
   }
  }
  static void Validate(XElement root){
   Require(root!=null&&root.Name=="lens");
-  Shape(root,"format","version","x","y","top","opacity","iconLook","orbColor","orbStyle","softLightPattern","wallpaperReflections","liveReflections","reflectionPattern","iconColor","reveal","autoFold","orbSize","buttonSize","arcRadius","rayLength","wingGap","sharedRayLength","parallelArcs","focusBackdrop","wallpaperContrast","iconBackground","motionStyle");
+  Shape(root,"format","version","x","y","top","opacity","iconLook","orbColor","orbStyle","softLightPattern","wallpaperReflections","liveReflections","reflectionPattern","iconColor","reveal","autoFold","orbSize","buttonSize","arcRadius","rayLength","wingGap","sharedRayLength","parallelArcs","focusBackdrop","wallpaperContrast","iconBackground","motionStyle","iconHoverStyle");
   Require((string)root.Attribute("format")==Format&&(string)root.Attribute("version")=="1");
   Require(Math.Abs(Number(root,"x"))<=10000000&&Math.Abs(Number(root,"y"))<=10000000);
   double o=Number(root,"opacity");Require(o>=.7&&o<=1);
@@ -61,13 +62,14 @@ static class BackupCodec {
   Require(new[]{null,"0","1","2"}.Contains((string)root.Attribute("reveal")));
   Require(new[]{null,"0","1"}.Contains((string)root.Attribute("autoFold")));
   Require(new[]{null,"0","1","2","3"}.Contains((string)root.Attribute("motionStyle")));
+  Require(new[]{null,"0","1","2","3"}.Contains((string)root.Attribute("iconHoverStyle")));
     foreach(var key in new[]{"orbColor","iconColor"}){
    string color=(string)root.Attribute(key);Require(color==null||Regex.IsMatch(color,@"\A#[0-9A-Fa-f]{6}\z"));
   }
   int i=0;
   var allowedPaths=new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
   foreach(var slot in root.Elements("slot")){
-   Require(i<64&&slot.Name=="slot");Shape(slot,"index","name","path");
+   Require(i<64&&slot.Name=="slot");Shape(slot,"index","name","path","icon");
    Require((string)slot.Attribute("index")==(i++).ToString(CultureInfo.InvariantCulture));Target(slot);if(!LensWindow.IsVirtualTarget((string)slot.Attribute("path")))allowedPaths.Add((string)slot.Attribute("path"));
    ValidateChildren(slot,1,allowedPaths);
   }

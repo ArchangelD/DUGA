@@ -38,13 +38,14 @@ sealed partial class LensWindow {
   public Button Button;public Grid Grid;public FrameworkElement Vector,Image;
   public Transform OldVector,OldImage;public Point OldVectorOrigin,OldImageOrigin;
   public Brush OldBackground;public RadialGradientBrush Accent;public ScaleTransform Scale;
-  public double From,To,Value,Start,Duration;public bool Moving;
+  public double From,To,Value,Start,Duration;public bool Moving;public IconHoverStyle Style;
  }
  readonly Dictionary<Button,HoverArt> hovers=new Dictionary<Button,HoverArt>();
  int movingHovers;
  static double HoverTime(){return Stopwatch.GetTimestamp()*(1000.0/Stopwatch.Frequency);}
- bool HoverInputEnabled {get{return !testMode&&!exiting&&(open||settingMode||CommandsOpen);}}
- bool HoverAnimationAllowed {get{return SystemParameters.ClientAreaAnimation;}}
+ bool? hoverInputOverride,hoverAnimationOverride;
+ bool HoverInputEnabled {get{return (hoverInputOverride??!testMode)&&!exiting&&(open||settingMode||CommandsOpen);}}
+ bool HoverAnimationAllowed {get{return hoverAnimationOverride??SystemParameters.ClientAreaAnimation;}}
  void HookShortcutHover(Button b){
   Action sync=()=>SetShortcutHover(b,b.IsMouseOver&&b.IsHitTestVisible&&b.IsVisible);
   b.MouseEnter+=(s,e)=>SetShortcutHover(b,true);
@@ -60,20 +61,21 @@ sealed partial class LensWindow {
   if(b==null)return;
   HoverArt h;
   if(!hovers.TryGetValue(b,out h)){
-   if(!active||!HoverInputEnabled||!b.IsHitTestVisible||draggingItem!=null||wingDragRoot>=0||b==dragTargetButton)return;
+   if(!active||!HoverInputEnabled||iconHoverStyle==IconHoverStyle.Off||!b.IsHitTestVisible||draggingItem!=null||wingDragRoot>=0||b==dragTargetButton)return;
    var g=b.Content as Grid;if(g==null||g.Children.Count!=3)return;
    var v=(FrameworkElement)g.Children[1];var i=(FrameworkElement)g.Children[2];
    var brush=new RadialGradientBrush(Color.FromArgb(57,172,205,228),Color.FromArgb(0,172,205,228)){
     Center=new Point(.5,.5),GradientOrigin=new Point(.46,.43),RadiusX=.49,RadiusY=.49,Opacity=0};
-   h=new HoverArt{Button=b,Grid=g,Vector=v,Image=i,OldVector=v.RenderTransform,OldImage=i.RenderTransform,
+   h=new HoverArt{Style=iconHoverStyle,Button=b,Grid=g,Vector=v,Image=i,OldVector=v.RenderTransform,OldImage=i.RenderTransform,
     OldImageOrigin=i.RenderTransformOrigin,OldVectorOrigin=v.RenderTransformOrigin,OldBackground=g.Background,Accent=brush,Scale=new ScaleTransform(1,1)};
    hovers.Add(b,h);g.Background=brush;v.RenderTransformOrigin=i.RenderTransformOrigin=new Point(.5,.5);
    v.RenderTransform=i.RenderTransform=h.Scale;
   }
-  if(!HoverInputEnabled){EndShortcutHover(b);return;}
+  if(!HoverInputEnabled||h.Style!=iconHoverStyle){EndShortcutHover(b);return;}
+  if(!active&&h.Style!=IconHoverStyle.SoftGlow){EndShortcutHover(b);return;}
   if(!HoverAnimationAllowed){
    if(h.Moving){h.Moving=false;movingHovers--;}
-   if(active){h.Value=h.To=1;h.Scale.ScaleX=h.Scale.ScaleY=1;h.Accent.Opacity=.65;SetIconHoverInk(b,.85);}
+   if(active){h.Value=h.To=1;ApplyStaticHover(h);}
    else EndShortcutHover(b);
    UpdateMicroFrame();return;
   }
@@ -81,7 +83,7 @@ sealed partial class LensWindow {
   // Retarget from the last presented sample (including a fast reversal), not
   // from a nominal 0/1 endpoint. Keep a single pair of transforms per icon.
   h.From=h.Value;h.To=target;h.Start=HoverTime();
-  h.Duration=Math.Max(55,(active?165:145)*Math.Sqrt(Math.Abs(target-h.From)));
+  h.Duration=h.Style==IconHoverStyle.Sweep?320:h.Style==IconHoverStyle.Pulse?250:Math.Max(55,(active?165:145)*Math.Sqrt(Math.Abs(target-h.From)));
   if(!h.Moving){h.Moving=true;movingHovers++;}UpdateMicroFrame();
  }
  void AdvanceShortcutHovers(double now){
@@ -93,16 +95,27 @@ sealed partial class LensWindow {
    var h=pair.Value;if(!h.Moving)continue;
    if(!HoverInputEnabled||draggingItem!=null||wingDragRoot>=0){finishedHovers.Add(pair.Key);continue;}
    if(!HoverAnimationAllowed){
-    h.Moving=false;movingHovers--;h.Value=h.To;h.Scale.ScaleX=h.Scale.ScaleY=1;
-    h.Accent.Opacity=.65*h.Value;SetIconHoverInk(h.Button,.85*h.Value);
+    h.Moving=false;movingHovers--;h.Value=h.To;ApplyStaticHover(h);
     if(h.To==0)finishedHovers.Add(pair.Key);continue;
    }
    double t=Clamp((now-h.Start)/h.Duration),q=t*t*(3-2*t);
    h.Value=h.From+(h.To-h.From)*q;
-   h.Scale.ScaleX=h.Scale.ScaleY=1+.105*h.Value;h.Accent.Opacity=h.Value;SetIconHoverInk(h.Button,h.Value);
+   if(h.Style==IconHoverStyle.Sweep){
+    SetIconHoverSweep(h.Button,-110+300*Ease(t),t>=1?0:.87*Math.Sin(Math.PI*t));
+   }else if(h.Style==IconHoverStyle.Pulse){
+    double pulse=t>=1?0:Math.Sin(Math.PI*t);
+    h.Scale.ScaleX=h.Scale.ScaleY=1+.09*pulse;h.Accent.Opacity=.6*pulse;SetIconHoverInk(h.Button,.72*pulse,false);
+   }else{
+    h.Scale.ScaleX=h.Scale.ScaleY=1+.105*h.Value;h.Accent.Opacity=h.Value;SetIconHoverInk(h.Button,h.Value);
+   }
    if(t>=1){h.Moving=false;movingHovers--;if(h.To==0)finishedHovers.Add(pair.Key);}
   }
   foreach(var b in finishedHovers)EndShortcutHover(b);finishedHovers.Clear();UpdateMicroFrame();
+ }
+ void ApplyStaticHover(HoverArt h){
+  h.Scale.ScaleX=h.Scale.ScaleY=1;SetIconHoverSweep(h.Button,0,0);
+  h.Accent.Opacity=(h.Style==IconHoverStyle.SoftGlow?.65:0)*h.Value;
+  SetIconHoverInk(h.Button,.85*h.Value,h.Style==IconHoverStyle.SoftGlow);
  }
  readonly List<Button> finishedHovers=new List<Button>();
  void EndShortcutHover(Button b){
@@ -110,7 +123,7 @@ sealed partial class LensWindow {
   if(h.Moving)movingHovers--;
   if(h.Vector.RenderTransform==h.Scale){h.Vector.RenderTransform=h.OldVector;h.Vector.RenderTransformOrigin=h.OldVectorOrigin;}
   if(h.Image.RenderTransform==h.Scale){h.Image.RenderTransform=h.OldImage;h.Image.RenderTransformOrigin=h.OldImageOrigin;}
-  if(h.Grid.Background==h.Accent)h.Grid.Background=h.OldBackground;SetIconHoverInk(b,0);
+  if(h.Grid.Background==h.Accent)h.Grid.Background=h.OldBackground;SetIconHoverInk(b,0);SetIconHoverSweep(b,0,0);
   hovers.Remove(b);UpdateMicroFrame();
  }
  void ClearShortcutHovers(){foreach(var b in hovers.Keys.ToArray())EndShortcutHover(b);}

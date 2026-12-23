@@ -34,7 +34,7 @@ sealed partial class LensWindow {
   }catch(Exception e){GraphiteTheme.Notice(this,L10n.T("Не удалось экспортировать","Export failed"),e.Message);}
  }
  bool ConfirmImport(int count){
-  var dialog=new Window{Owner=this,Width=368,Title=L10n.T("Восстановить копию?","Restore backup?"),SizeToContent=SizeToContent.Height,WindowStyle=WindowStyle.None,
+  var dialog=new Window{Icon=DugaBrand.AtSize(32),Owner=this,Width=368,Title=L10n.T("Восстановить копию?","Restore backup?"),SizeToContent=SizeToContent.Height,WindowStyle=WindowStyle.None,
    ResizeMode=ResizeMode.NoResize,AllowsTransparency=true,Background=Brushes.Transparent,ShowInTaskbar=false,WindowStartupLocation=WindowStartupLocation.CenterOwner,FontFamily=new FontFamily("Segoe UI")};
   var body=new StackPanel();
   body.Children.Add(new TextBlock{Text=L10n.T("Восстановить копию?","Restore backup?"),FontSize=17,FontWeight=FontWeights.SemiBold,Foreground=BrushFrom("#F0F0F4")});

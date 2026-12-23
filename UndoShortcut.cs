@@ -18,7 +18,7 @@ sealed partial class LensWindow {
   for(int i=0;i<snapshot.Branches.Length;i++){
    var group=new List<Branch>();
    if(i<branches.Count)foreach(var link in branches[i])group.Add(link.DeepCopy());
-   snapshot.Branches[i]=group;
+   snapshot.Branches[i]=group;SetRootIcon(group,RootIcon(i));
   }
   shortcutUndo=snapshot;
  }

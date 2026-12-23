@@ -14,17 +14,18 @@ namespace FrostLineLens {
 sealed partial class LensWindow {
  const int WingLimit=BackupCodec.MaxChildren;
  const double MarginSpace=60;
- const double ExtraX=650,FrameX=MarginSpace+ExtraX;
+ // Allow a deep outward cascade on a wide desktop instead of bending inside an artificial frame edge.
+ const double ExtraX=960,FrameX=MarginSpace+ExtraX;
  const double ExtraY=650,FrameY=MarginSpace+ExtraY;
  const double FullW=W+2*FrameX,FullH=H+2*FrameY;
  readonly Canvas frame=new Canvas{Width=FullW,Height=FullH,ClipToBounds=true};
  sealed class Branch {
-  public string Name,Target;
+  public string Name,Target,Icon;
   public readonly List<Branch> Children=new List<Branch>();
   public Branch(string name,string target){Name=name;Target=target;}
   public Branch DeepCopy(){
-   var copy=new Branch(Name,Target);
-   foreach(var child in Children)copy.Children.Add(new Branch(child.Name,child.Target));
+   var copy=new Branch(Name,Target){Icon=Icon};
+   foreach(var child in Children)copy.Children.Add(new Branch(child.Name,child.Target){Icon=child.Icon});
    return copy;
   }
  }
@@ -43,7 +44,7 @@ sealed partial class LensWindow {
    var name=(string)item.Attribute("name");var target=(string)item.Attribute("path");
    if(string.IsNullOrWhiteSpace(name)||string.IsNullOrWhiteSpace(target))continue;
    if(list.Count>=WingLimit)break;
-   var link=new Branch(name,migrate==null?target:migrate(target));
+   var link=new Branch(name,migrate==null?target:migrate(target)){Icon=ReadCustomIcon(item)};
    if(depth<2)link.Children.AddRange(ReadLinks(item,migrate,depth+1));
    list.Add(link);
   }
@@ -51,6 +52,7 @@ sealed partial class LensWindow {
  }
  static XElement WriteBranch(Branch link,int depth=1){
   var node=new XElement("child",new XAttribute("name",link.Name),new XAttribute("path",link.Target));
+  if(link.Icon!=null)node.SetAttributeValue("icon",link.Icon);
   if(depth<2)foreach(var child in link.Children)node.Add(WriteBranch(child,depth+1));
   return node;
  }
@@ -121,6 +123,7 @@ sealed partial class LensWindow {
   cm.Items.Add(add);
   cm.Items.Add(AddToArcMenu(Links(page*8+parent).Count<WingLimit,folder=>AddWing(parent,folder)));
   cm.Items.Add(CreateReplaceMenu(parent,link));
+  var customize=new MenuItem{Header=L10n.T("Изменить значок…","Change icon…")};customize.Click+=(s,e)=>{if(Links(page*8+parent).Contains(link))EditShortcutIcon(page*8+parent,link);};cm.Items.Add(customize);
   var favorite=new MenuItem{Header=FavoriteAction(link.Target)};favorite.Click+=(s,e)=>ToggleFavorite(link.Target);cm.Items.Add(favorite);
   cm.Opened+=(s,e)=>favorite.Header=FavoriteAction(link.Target);
   var remove=new MenuItem{Header=L10n.T("Убрать вложенный ярлык","Remove nested shortcut")};remove.Click+=(s,e)=>{

@@ -10,7 +10,9 @@ namespace FrostLineLens {
 sealed partial class LensWindow {
  const string RunKey=@"Software\Microsoft\Windows\CurrentVersion\Run", RunValue="FrostLineLens";
  static string ExePath {get{return Assembly.GetExecutingAssembly().Location;}}
- static string StartupCommand {get{return "\""+ExePath+"\"";}}
+ static string LegacyStartupCommand {get{return "\""+ExePath+"\"";}}
+ static string StartupCommand {get{return LegacyStartupCommand+" --startup";}}
+ static bool ThisStartup(string command){return string.Equals(command,StartupCommand,StringComparison.OrdinalIgnoreCase)||string.Equals(command,LegacyStartupCommand,StringComparison.OrdinalIgnoreCase);}
  Forms.NotifyIcon tray;
  Forms.ContextMenuStrip trayMenu;
  Forms.ToolStripMenuItem startupEntry;
@@ -36,7 +38,7 @@ sealed partial class LensWindow {
   trayMenu.Items.Add(new Forms.ToolStripSeparator());
   trayMenu.Items.Add(L10n.T("Выйти из DUGA","Exit DUGA"),null,(s,e)=>{if(IsFleetHost)ExitFleet();else Close();});
   GraphiteTrayRenderer.Apply(trayMenu);
-  tray=new Forms.NotifyIcon{Icon=trayArt??Drawing.SystemIcons.Application,Text=L10n.T("DUGA — запущена","DUGA is running"),ContextMenuStrip=trayMenu,Visible=visible};
+  tray=new Forms.NotifyIcon{Icon=trayArt??Drawing.SystemIcons.Application,Text=Entry.TrayStatus,ContextMenuStrip=trayMenu,Visible=visible};
   if(visible){RegisterShortcutSearch();UpdateStartupMenu();}
   tray.MouseUp+=OnTrayMouseUp;
  }
@@ -53,7 +55,7 @@ sealed partial class LensWindow {
  }
  void RevealFromTray(){
   if(ManagedWidget&&widgetSlot.Missing)return;
-  if(exiting)FinishHideToTray();
+  if(centerFolding)FinishCenterFold();else if(exiting)FinishHideToTray();
   if(ManagedWidget){if(!IsVisible)SetWidgetHidden(false);MarkWidgetShown();}
   if(WindowState==System.Windows.WindowState.Minimized)WindowState=System.Windows.WindowState.Normal;
   if(!IsVisible)Show();
@@ -75,7 +77,7 @@ sealed partial class LensWindow {
   if(startupEntry==null){UpdateSettingsCaption(6);return;}
   try{
    var current=ReadStartup();
-   startupEntry.Checked=string.Equals(current,StartupCommand,StringComparison.OrdinalIgnoreCase);
+   startupEntry.Checked=ThisStartup(current);
    startupEntry.Text=!startupEntry.Checked&&!string.IsNullOrEmpty(current)?L10n.T("Запускать эту версию с Windows","Start this version with Windows"):L10n.T("Запускать с Windows","Start with Windows");
    startupEntry.Enabled=true;UpdateSettingsCaption(6);
   }catch(System.Security.SecurityException){startupEntry.Enabled=false;}
@@ -85,7 +87,7 @@ sealed partial class LensWindow {
   try{
    using(var key=Registry.CurrentUser.CreateSubKey(RunKey)){
     if(key==null)throw new IOException(L10n.T("Windows не открыла настройки автозапуска.","Windows could not open startup settings."));
-    if(string.Equals(key.GetValue(RunValue) as string,StartupCommand,StringComparison.OrdinalIgnoreCase))key.DeleteValue(RunValue,false);
+    if(ThisStartup(key.GetValue(RunValue) as string))key.DeleteValue(RunValue,false);
     else key.SetValue(RunValue,StartupCommand,RegistryValueKind.String);
    }
    if(ManagedWidget){fleetHost.UpdateStartupMenu();foreach(var slot in fleet)slot.Window.UpdateSettingsCaption(6);}else UpdateStartupMenu();
@@ -97,7 +99,7 @@ sealed partial class LensWindow {
  void TestTray(){
   CreateTray(false);
   try{
-   Check(trayArt!=null&&!tray.Visible&&tray.Text==L10n.T("DUGA — запущена","DUGA is running")&&trayMenu.Items.Count==9,"tray points to the built-in orb and has explicit status");
+   Check(trayArt!=null&&!tray.Visible&&tray.Text==Entry.TrayStatus&&trayMenu.Items.Count==9,"tray points to the built-in orb and has explicit status");
    if(!Forms.SystemInformation.HighContrast){
     Check(trayMenu.Renderer is GraphiteTrayRenderer,"graphite tray renderer");
     foreach(var item in new[]{(Forms.ToolStripMenuItem)trayMenu.Items[4],(Forms.ToolStripMenuItem)trayMenu.Items[6]})
@@ -105,7 +107,7 @@ sealed partial class LensWindow {
     trayMenu.PerformLayout();
     Check(trayMenu.Region!=null&&!trayMenu.Region.IsVisible(0,0)&&trayMenu.Region.IsVisible(trayMenu.Width/2,1),"rounded native tray region");
    }
-   Check(StartupCommand=="\""+ExePath+"\""&&File.Exists(ExePath)&&!startupEntry.Checked,"startup targets this EXE with a quoted path and is not changed on launch");
+   Check(StartupCommand=="\""+ExePath+"\" --startup"&&ThisStartup(LegacyStartupCommand)&&!ThisStartup(LegacyStartupCommand+" --other")&&File.Exists(ExePath)&&!startupEntry.Checked,"startup targets this EXE with a quoted path and is not changed on launch");
   }finally{DisposeTray();}
  }
 }}

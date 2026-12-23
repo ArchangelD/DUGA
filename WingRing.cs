@@ -19,12 +19,20 @@ sealed partial class LensWindow {
   if(!offsets.ContainsKey(selected))selected=offsets.Keys.OrderBy(i=>i).First();
   var layouts=PlanWingRing(offsets.Keys);
   var area=CascadeBounds();
-  if((!testMode||edgeTestArea.HasValue)&&!area.IsEmpty){
-   for(int f=4;f>=0;f--){
-    double factor=maxFactor*f/4;
-    if(Math.Abs(launcherEdgeFactor-factor)>.001){launcherEdgeFactor=factor;ApplyLayoutDimensions();layouts=PlanWingRing(offsets.Keys);}
-    if(layouts.Values.All(a=>area.Contains(WingBounds(a))))break;
+  // Opening a ring is local: keep the root geometry fixed. If a shared
+  // circle cannot fit, use separate sectors in the free space rather than
+  // shortening any already visible parent rays.
+  if((!testMode||edgeTestArea.HasValue)&&!area.IsEmpty&&!layouts.Values.All(a=>area.Contains(WingBounds(a)))){
+   var occupied=new List<Tuple<Point,double>>{Tuple.Create(LayoutCenter,orbDiameter/2.0+4)};
+   for(int i=0;i<RevealedCount;i++)occupied.Add(Tuple.Create(centers[i],items[i].Width/2+3));
+   var local=new Dictionary<int,WingArc>();
+   foreach(int root in offsets.Keys.OrderBy(i=>i==selected?1:0).ThenBy(i=>i)){
+    var candidate=FitLocalShortcutArc(root,area,occupied);
+    if(candidate==null)continue;
+    local[root]=candidate;
+    for(int n=0;n<candidate.Count;n++)occupied.Add(Tuple.Create(candidate.Icon(n),candidate.IconSize/2+3));
    }
+   layouts=local;
   }
   var union=Rect.Empty;
   foreach(var arc in layouts.Values)union.Union(WingBounds(arc));
@@ -43,6 +51,30 @@ sealed partial class LensWindow {
    if(pair.Key!=selected)ParkActiveWing();
   }
   ProtectLineGroups();
+ }
+ WingArc FitLocalShortcutArc(int root,Rect area,List<Tuple<Point,double>> occupied){
+  var anchor=centers[root];var axis=WingDirection(anchor);
+  for(int count=Math.Min(WingPageSize,Links(page*8+root).Count);count>=1;count--)
+   for(double size=WantedWingIconSize;;size=Math.Max(24,size-8)){
+    foreach(double turn in new[]{0.0,20,-20,45,-45,75,-75,105,-105,145,-145,180}){
+     var direction=Rotate(axis,turn);
+     foreach(double half in new[]{Math.Min(87,Math.Max(12,18*(count-1))),Math.Min(87,Math.Max(12,30*(count-1)))}.Distinct()){
+      double stem=Math.Max(3,7.5+(layoutSize[3]-14)*.45);
+      double spacing=count<=1?0:(size+8)/(2*Math.Sin(half*Math.PI/(180*(count-1))));
+      double minimum=Math.Max(spacing,items[root].Width/2+size/2+stem+8);
+      foreach(double orbit in new[]{Math.Max(minimum,61+(count-1)*4+layoutSize[2]-GeometryDefaults[2]+stem),minimum,minimum+22}.Distinct()){
+       double slotHalf=count==1?0:half;
+       var candidate=new WingArc(anchor,direction,count,orbit,slotHalf,size,stem,Math.Max(7,slotHalf+5),Math.Max(7,slotHalf+5),-slotHalf,slotHalf);
+       if(!area.Contains(WingBounds(candidate)))continue;
+       if(Enumerable.Range(0,count).Any(n=>occupied.Any(q=>(q.Item1-candidate.Icon(n)).Length<q.Item2+size/2+3)))continue;
+       if(Enumerable.Range(0,25).Any(n=>occupied.Any(q=>(q.Item1-candidate.RailAt(n/24.0)).Length<q.Item2+3)))continue;
+       return candidate;
+      }
+     }
+    }
+    if(size<=24)break;
+   }
+  return null;
  }
  Dictionary<int,WingArc> PlanWingRing(IEnumerable<int> openRoots){
   var roots=openRoots.Distinct().OrderBy(i=>WingHeading(centers[i])).ToArray();

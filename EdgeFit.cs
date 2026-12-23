@@ -27,7 +27,7 @@ sealed partial class LensWindow {
  }
  bool SidewaysBranch(SettingPage page){
   return SidewaysSettings()&&(page==SettingPage.View||page==SettingPage.Backup||page==SettingPage.Reveal||
-   page==SettingPage.ReflectionPattern||page==SettingPage.MotionStyle||page==SettingPage.OrbStyle||page==SettingPage.Color||
+   page==SettingPage.ReflectionPattern||page==SettingPage.MotionStyle||page==SettingPage.HoverStyle||page==SettingPage.OrbStyle||page==SettingPage.Color||
    page==SettingPage.Contrast||page==SettingPage.Palette);
  }
  Vector SettingBranchAxis(SettingPage page,Point parent,Point origin,Rect area){
@@ -102,7 +102,7 @@ sealed partial class LensWindow {
  static int RootIndex(SettingPage page){
   switch(page){case SettingPage.View:return 4;case SettingPage.Shortcuts:return 2;case SettingPage.Backup:return 5;case SettingPage.Geometry:return 7;case SettingPage.Position:return 3;default:return -1;}
  }
- int ChildIndex(SettingPage page){return page==SettingPage.ReflectionPattern?PatternIndex:page==SettingPage.MotionStyle?5:page==SettingPage.OrbStyle?4:page==SettingPage.Reveal?7:page==SettingPage.Contrast?6:page==SettingPage.Color&&editingIconTint?5:3;}
+ int ChildIndex(SettingPage page){return page==SettingPage.ReflectionPattern?PatternIndex:page==SettingPage.MotionStyle?5:page==SettingPage.HoverStyle?7:page==SettingPage.OrbStyle?4:page==SettingPage.Reveal?7:page==SettingPage.Contrast?6:page==SettingPage.Color&&editingIconTint?5:3;}
  bool SettingsPathFits(SettingPage[] pages,double factor,Rect area){
   if(pages.Length==0)return true;
   double rootSize,rootRadius;EffectiveRootGeometry(area,out rootSize,out rootRadius);
@@ -112,14 +112,14 @@ sealed partial class LensWindow {
   Point parent=positions[first],origin=LayoutCenter;
   for(int level=0;level<pages.Length;level++){
    var page=pages[level];if((parent-origin).LengthSquared<.01)return false;int n=BranchNames(page).Length;
-   var plan=ChooseSettingPlan(page,parent,origin,area,level==0?rootSize/2+2:18,factor,prior,level>0);
+   var plan=ChooseSettingPlan(page,parent,origin,area,level==0?rootSize/2+2:18,factor,prior,level>0,false,level==pages.Length-1);
    if(!plan.Fits)return false;
    prior.Add(SettingClearance(plan,n));
    if(level+1<pages.Length){parent=plan.Hub+Rotate(plan.Axis,NodeAngle(SettingSlot(page,ChildIndex(pages[level+1])),n,plan.Tilt))*(plan.Radius+plan.Outset);origin=plan.Hub;}
   }
   return true;
  }
- void RefitOpenedSettings(bool force,bool callerRefresh=false){
+ void RefitOpenedSettings(bool force,bool callerRefresh=false,bool depthReflow=false){
   if(!settingMode||(!IsVisible&&!edgeTestArea.HasValue))return;
   var area=CascadeBounds();if(area.IsEmpty)return;
   var active=cascade.Select(x=>x.Page).ToArray();
@@ -128,17 +128,17 @@ sealed partial class LensWindow {
   double factor=0;
   // Try the largest space-efficient fit; keep all user slider values untouched.
   for(int i=20;i>=0;i--){double f=i/20.0;if(all.All(x=>SettingsPathFits(x,f,area))){factor=f;break;}}
-  if(!force&&Math.Abs(factor-settingsEdgeFactor)<.001)return;
+  if(!force&&!depthReflow&&Math.Abs(factor-settingsEdgeFactor)<.001)return;
   bool animateTail=!force&&cascade.Count>0&&cascade[cascade.Count-1].Opening;
   double priorTime=animateTail?cascade[cascade.Count-1].MotionTime:0;
   settingsEdgeFactor=factor;StopCascadeMotion();ClearCascadeFolds();
   foreach(var l in ShownSettings().ToArray())RemoveLayerVisuals(l);
   cascade.Clear();parkedSettings.Clear();ApplyLayoutDimensions();
   foreach(var entry in parked){
-   foreach(var page in entry.Value)AddCascadeLayer(page,RevealDuration,true);
+   for(int i=0;i<entry.Value.Length;i++)AddCascadeLayer(entry.Value[i],RevealDuration,true,i==entry.Value.Length-1);
    parkedSettings.Add(entry.Key,new List<SettingLayer>(cascade));cascade.Clear();
   }
-  for(int i=0;i<active.Length;i++){if(animateTail&&i==active.Length-1){AddCascadeLayer(active[i],null,true);if(priorTime>0)RenderCascadeOpen(cascade[cascade.Count-1],priorTime);}else AddCascadeLayer(active[i],RevealDuration,true);}
+  for(int i=0;i<active.Length;i++){if(animateTail&&i==active.Length-1){AddCascadeLayer(active[i],null,true);if(priorTime>0)RenderCascadeOpen(cascade[cascade.Count-1],priorTime);}else AddCascadeLayer(active[i],RevealDuration,true,i==active.Length-1);}
   settingsPage=active.Length==0?SettingPage.Root:active[active.Length-1];
   if(!callerRefresh)RefreshCascade();QueueMask();
  }
@@ -157,10 +157,10 @@ sealed partial class LensWindow {
   public TextBlock Label;public Button Button;public Point Center;public int Side;
  }
  static int CaptionSide(Vector ray){return Math.Abs(ray.X)>.5*Math.Abs(ray.Y)?(ray.X<0?-2:2):(ray.Y<0?-1:1);}
- void LayoutSettingsLabels(){
+ void LayoutSettingsLabels(SettingLayer only=null,bool preserveExisting=false){
   if(!settingMode||settingCaptions[0]==null)return;
   var area=CascadeBounds();if(area.IsEmpty)return;
-  hiddenSettingsLabels.Clear();
+  if(!preserveExisting)hiddenSettingsLabels.Clear();
   var occupied=new List<Rect>{NodeBox(LayoutCenter,settingDisk.Width/2+2)};
   var captions=new List<CaptionPlacement>();
   // The chosen edge and horizontal center belong to the button, not to the free space around it.
@@ -171,8 +171,26 @@ sealed partial class LensWindow {
    captions.Add(new CaptionPlacement{Label=n.Label,Button=n.Button,Center=n.Center,Side=CaptionSide(ray)});
   }
   for(int i=0;i<SettingCount;i++)captions.Add(new CaptionPlacement{Label=settingCaptions[i],Button=items[i],Center=centers[i],Side=i==0?-1:1});
+  if(preserveExisting){
+   var newLabels=new HashSet<TextBlock>(only==null?new TextBlock[0]:only.Nodes.Select(n=>n.Label));
+   var alive=new HashSet<TextBlock>(captions.Select(c=>c.Label));
+   hiddenSettingsLabels.RemoveWhere(label=>!alive.Contains(label));
+   foreach(var c in captions.Where(c=>!newLabels.Contains(c.Label))){
+    var label=c.Label;if(label.Visibility!=Visibility.Visible||double.IsNaN(label.Width)||double.IsNaN(label.Height)||label.Width<=0||label.Height<=0)continue;
+    var box=new Rect(Coord(Canvas.GetLeft(label)),Coord(Canvas.GetTop(label)),label.Width,label.Height);box.Inflate(2,1);occupied.Add(box);
+   }
+   // The new captions cannot cover existing rails: their clipping stays intact.
+   var previous=new Clearance();
+   foreach(var w in wires.Take(RevealedCount))AddPathLines(previous,w);
+   foreach(var l in ShownSettings().Concat(folding).Where(l=>l!=only)){
+    foreach(var rail in l.Rails)AddPathLines(previous,rail.Path);
+    foreach(var n in l.Nodes)AddPathLines(previous,n.Stem.Path);
+   }
+   foreach(var span in previous.Lines){var box=new Rect(span.A,span.B);box.Inflate(1.5,1.5);occupied.Add(box);}
+   captions=captions.Where(c=>newLabels.Contains(c.Label)).ToList();
+  }
   foreach(var c in captions){
-   var label=c.Label;label.Visibility=Visibility.Visible;label.TextTrimming=TextTrimming.CharacterEllipsis;
+   var label=c.Label;hiddenSettingsLabels.Remove(label);label.Visibility=Visibility.Visible;label.TextTrimming=TextTrimming.CharacterEllipsis;
    label.TextWrapping=TextWrapping.NoWrap;label.Width=double.NaN;label.Height=double.NaN;
    var pos=c.Center;double gap=c.Button.Width/2+4;
    bool found=false;Rect chosen=Rect.Empty;
@@ -273,9 +291,17 @@ sealed partial class LensWindow {
    Collapse();layoutSize[0]=110;layoutSize[1]=80;layoutSize[2]=130;layoutSize[3]=90;sharedRayLength=true;parallelArcs=true;
    // Fixed sphere near top-left; the three-level appearance path must use less reach.
    edgeTestArea=new Rect(-285,-325,1150,940);
-   SwitchSettings(true);items[4].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-   ClickCascade(SettingPage.View,7);ClickCascade(SettingPage.Reveal,5);
+   SwitchSettings(true);var rootBefore=centers.ToArray();double rootFactor=settingsEdgeFactor;
+   items[4].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+   var viewLayer=cascade[0];var viewCenters=viewLayer.Nodes.Select(n=>n.Center).ToArray();var viewStems=viewLayer.Nodes.Select(n=>n.Stem.Path.Data).ToArray();
+   ClickCascade(SettingPage.View,7);
+   var revealLayer=cascade[1];var revealCenters=revealLayer.Nodes.Select(n=>n.Center).ToArray();var revealStems=revealLayer.Nodes.Select(n=>n.Stem.Path.Data).ToArray();
+   var stableLabels=ShownSettings().SelectMany(l=>l.Nodes.Select(n=>n.Label)).Concat(settingCaptions).ToDictionary(l=>l,l=>Tuple.Create(Canvas.GetLeft(l),Canvas.GetTop(l),l.Width,l.Height,l.Visibility));
+   ClickCascade(SettingPage.Reveal,5);
    Check(settingsPage==SettingPage.MotionStyle,"three-level settings path remains reachable");
+   Check(rootBefore.SequenceEqual(centers)&&rootFactor==settingsEdgeFactor&&Object.ReferenceEquals(cascade[0],viewLayer)&&Object.ReferenceEquals(cascade[1],revealLayer),"opening child retains live ancestor layout and root");
+   Check(viewCenters.SequenceEqual(viewLayer.Nodes.Select(n=>n.Center))&&viewStems.SequenceEqual(viewLayer.Nodes.Select(n=>n.Stem.Path.Data))&&revealCenters.SequenceEqual(revealLayer.Nodes.Select(n=>n.Center))&&revealStems.SequenceEqual(revealLayer.Nodes.Select(n=>n.Stem.Path.Data)),"existing child curves and node positions are frozen");
+   Check(stableLabels.All(x=>x.Value.Equals(Tuple.Create(Canvas.GetLeft(x.Key),Canvas.GetTop(x.Key),x.Key.Width,x.Key.Height,x.Key.Visibility))),"opening child retains all original captions");
    Check(Left==savedLeft&&Top==savedTop,"opening near edge never moves the sphere");
    Check(layoutSize[3]==90,"adaptive ray length never updates saved slider");
    foreach(var layer in ShownSettings())foreach(var n in layer.Nodes)
@@ -295,16 +321,16 @@ sealed partial class LensWindow {
     }
    }
    var anchored=ShownSettings().SelectMany(l=>l.Nodes).Where(n=>n.Label.Visibility==Visibility.Visible).ToDictionary(n=>n.Label,n=>new Point(Canvas.GetLeft(n.Label)+n.Label.Width/2,Canvas.GetTop(n.Label)));
-   RefreshCascade();
+   RefreshNavigation(null);
    foreach(var entry in anchored)Check(entry.Key.Visibility==Visibility.Visible&&entry.Value==new Point(Canvas.GetLeft(entry.Key)+entry.Key.Width/2,Canvas.GetTop(entry.Key)),"refresh retains settled caption position");
    var visible=ShownSettings().SelectMany(l=>l.Nodes.Select(n=>n.Label)).Concat(settingCaptions).Where(l=>l.Visibility==Visibility.Visible).ToArray();
    var boxes=visible.Select(l=>new Rect(Canvas.GetLeft(l),Canvas.GetTop(l),l.Width,l.Height)).ToArray();
    for(int i=0;i<boxes.Length;i++)for(int j=0;j<i;j++)Check(!boxes[i].IntersectsWith(boxes[j]),"visible captions do not overlap");
    foreach(var l in ShownSettings())foreach(var n in l.Nodes)foreach(var b in boxes)Check(!b.IntersectsWith(NodeBox(n.Center,n.Button.Width/2)),"visible labels avoid every branch icon");
    var crop=edgeTestArea.Value;crop.Offset(FrameX,FrameY);SaveSettingsPreview(file,"-EdgeFit",crop);
-   var compressed=settingsEdgeFactor;Check(compressed<1,"deep cascade compresses ancestors before reaching screen edge");
+   Check(settingsEdgeFactor==rootFactor,"deep cascade fits locally without compressing ancestors");
    SettingsBack();SettingsBack();SettingsBack();
-   Check(settingsEdgeFactor>=compressed&&layoutSize[3]==90&&Left==savedLeft&&Top==savedTop,"closing branches restores available reach without moving orb");
+   Check(settingsEdgeFactor==rootFactor&&rootBefore.SequenceEqual(centers)&&layoutSize[3]==90&&Left==savedLeft&&Top==savedTop,"closing branches leaves root geometry and configured reach intact");
    SwitchSettings(false);Collapse();var oldPage=page;int oldCount=targets.Count;page=0;
    while(targets.Count<4){targets.Add("notepad.exe");labels.Add("Edge fixture");}RefreshPage();SetOpen(true);parallelArcs=true;
    var a=Links(0);var other=Links(3);var sa=a.ToArray();var sb=other.ToArray();

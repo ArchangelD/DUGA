@@ -91,7 +91,7 @@ sealed partial class LensWindow {
   var edge=high?SystemColors.WindowTextBrush:BrushFrom("#515865");
   var card=high?SystemColors.WindowBrush:BrushFrom("#24262D");
   var field=high?SystemColors.WindowBrush:BrushFrom("#30343D");
-  var window=new Window{Owner=this,Title=L10n.T("Поиск ярлыков DUGA","Search DUGA shortcuts"),Width=420,SizeToContent=SizeToContent.Height,WindowStyle=WindowStyle.None,
+  var window=new Window{Icon=DugaBrand.AtSize(32),Owner=this,Title=L10n.T("Поиск ярлыков DUGA","Search DUGA shortcuts"),Width=420,SizeToContent=SizeToContent.Height,WindowStyle=WindowStyle.None,
    ResizeMode=ResizeMode.NoResize,WindowStartupLocation=WindowStartupLocation.CenterScreen,ShowInTaskbar=false,AllowsTransparency=true,
    Background=System.Windows.Media.Brushes.Transparent,Foreground=ink,Topmost=Topmost,FontFamily=new System.Windows.Media.FontFamily("Segoe UI"),FontSize=13};
   var body=new StackPanel();

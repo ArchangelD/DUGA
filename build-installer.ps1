@@ -1,6 +1,6 @@
 ﻿param(
  [Parameter(Mandatory=$true)][string]$AppExe,
- [string]$Version = '2.74',
+ [string]$Version = '2.81',
  [string]$MakeNSIS = 'makensis.exe',
  [string]$CoreExe
 )
@@ -48,7 +48,7 @@ namespace DugaSetup {
  $refs='WindowsBase','PresentationCore','PresentationFramework','System.Xaml','UIAutomationTypes'|ForEach-Object{
   $f=Join-Path $wpf "$_.dll";if(!(Test-Path -LiteralPath $f)){$f=Join-Path $root "$_.dll"};"/r:$f"
  }
- & $csc /nologo /target:winexe /optimize+ /platform:anycpu "/win32icon:$icon" "/win32manifest:$PSScriptRoot\installer\Setup.manifest" "/resource:$PSScriptRoot\installer\SetupWindow.xaml,DUGA.SetupWindow.xaml" "/resource:$core,DUGA.Core.exe" "/out:$out" $refs "$PSScriptRoot\installer\DarkSetup.cs" $config
+ & $csc /nologo /target:winexe /optimize+ /platform:anycpu "/win32icon:$icon" "/resource:$icon,DUGA.Brand.ico" "/win32manifest:$PSScriptRoot\installer\Setup.manifest" "/resource:$PSScriptRoot\installer\SetupWindow.xaml,DUGA.SetupWindow.xaml" "/resource:$core,DUGA.Core.exe" "/out:$out" $refs "$PSScriptRoot\installer\DarkSetup.cs" (Join-Path $PSScriptRoot "DugaBrand.cs") $config
  if($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $out)){throw 'Dark setup build failed.'}
  Get-FileHash -LiteralPath $out -Algorithm SHA256
 }finally{

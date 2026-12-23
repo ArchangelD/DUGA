@@ -68,17 +68,21 @@ sealed partial class LensWindow {
  };
  sealed class FocusLayerWindow:IDisposable {
   public IntPtr Handle{get;private set;}
-  public FocusLayerWindow(IntPtr hwnd){Handle=hwnd;}
+  public bool Physical{get;private set;}
+  public FocusLayerWindow(IntPtr hwnd,bool physical){Handle=hwnd;Physical=physical;}
   public void Dispose(){if(Handle!=IntPtr.Zero){DestroyWindow(Handle);Handle=IntPtr.Zero;}}
  }
  static FocusLayerWindow CreateFocusLayer(Rectangle bounds){
-  const string cls="DUGA.FocusBackdrop.238";
-  var wc=new FocusClass{Size=(uint)Marshal.SizeOf(typeof(FocusClass)),Proc=BackdropProc,Instance=GetModuleHandle(null),Name=cls};
-  if(RegisterClassEx(ref wc)==0&&Marshal.GetLastWin32Error()!=1410)throw new System.ComponentModel.Win32Exception();
-  var h=CreateWindowEx(FocusLayerStyles,cls,"DUGA focus backdrop",0x80000000,bounds.Left,bounds.Top,
-   bounds.Width,bounds.Height,IntPtr.Zero,IntPtr.Zero,wc.Instance,IntPtr.Zero);
-  if(h==IntPtr.Zero)throw new System.ComponentModel.Win32Exception();
-  return new FocusLayerWindow(h);
+  using(var scope=new FocusPhysicalScope()){
+   const string cls="DUGA.FocusBackdrop.238";
+   var wc=new FocusClass{Size=(uint)Marshal.SizeOf(typeof(FocusClass)),Proc=BackdropProc,Instance=GetModuleHandle(null),Name=cls};
+   if(RegisterClassEx(ref wc)==0&&Marshal.GetLastWin32Error()!=1410)throw new System.ComponentModel.Win32Exception();
+   var h=CreateWindowEx(FocusLayerStyles,cls,"DUGA focus backdrop",0x80000000,bounds.Left,bounds.Top,
+    bounds.Width,bounds.Height,IntPtr.Zero,IntPtr.Zero,wc.Instance,IntPtr.Zero);
+   if(h==IntPtr.Zero)throw new System.ComponentModel.Win32Exception();
+   if(!FocusWindowMatches(h,bounds)){DestroyWindow(h);throw new System.ComponentModel.Win32Exception();}
+   return new FocusLayerWindow(h,scope.Enabled);
+  }
  }
  static bool TransparencyAllowed(){
   if(SystemParameters.HighContrast||!SystemParameters.IsGlassEnabled)return false;
@@ -103,11 +107,20 @@ sealed partial class LensWindow {
   IsVisibleChanged+=(s,e)=>SyncFocusBackdrop();
   StateChanged+=(s,e)=>SyncFocusBackdrop();
   LocationChanged+=(s,e)=>{if(focusLayer!=null)SyncFocusBackdrop();};
+  DpiChanged+=(s,e)=>{if(s!=null&&(e.OldDpi.DpiScaleX!=e.NewDpi.DpiScaleX||e.OldDpi.DpiScaleY!=e.NewDpi.DpiScaleY))QueueFocusMonitorRefresh();};
+  SystemEvents.DisplaySettingsChanged+=FocusDisplayChanged;
+  Closed+=(s,e)=>SystemEvents.DisplaySettingsChanged-=FocusDisplayChanged;
   // Return over any interactive part of the launcher, including already-open arcs.
   AddHandler(Mouse.MouseMoveEvent,new MouseEventHandler((s,e)=>{if(focusBackdropSuppressed&&(open||settingMode))ResumeFocusBackdrop();}),true);
   orb.MouseEnter+=(s,e)=>ResumeFocusBackdrop();
   settingDisk.MouseEnter+=(s,e)=>ResumeFocusBackdrop();
   AddHandler(Mouse.PreviewMouseDownEvent,new MouseButtonEventHandler((s,e)=>ResumeFocusBackdrop()),true);
+ }
+ bool focusMonitorRefreshQueued;
+ void FocusDisplayChanged(object sender,EventArgs args){if(!Dispatcher.HasShutdownStarted&&!Dispatcher.HasShutdownFinished)Dispatcher.BeginInvoke(new Action(QueueFocusMonitorRefresh));}
+ void QueueFocusMonitorRefresh(){
+  if(focusMonitorRefreshQueued||Dispatcher.HasShutdownStarted||exiting)return;focusMonitorRefreshQueued=true;
+  Dispatcher.BeginInvoke(DispatcherPriority.Loaded,new Action(()=>{focusMonitorRefreshQueued=false;if(focusLayer!=null||FocusBackdropWanted)SyncFocusBackdrop();}));
  }
  void ToggleFocusBackdrop(){
   focusBackdrop=!focusBackdrop;focusBackdropUnavailable=focusBackdropSuppressed=false;
@@ -122,10 +135,6 @@ sealed partial class LensWindow {
   if(!focusBackdrop||focusBackdropSuppressed||!(open||settingMode))return;
   focusBackdropSuppressed=true;SyncFocusBackdrop();
  }
- Rectangle FocusScreenBounds(){
-  var origin=canvas.PointToScreen(LayoutCenter);
-  return System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point((int)origin.X,(int)origin.Y)).Bounds;
- }
  void SyncFocusBackdrop(){
   if(testMode)return;
   if(!FocusBackdropWanted){
@@ -135,12 +144,14 @@ sealed partial class LensWindow {
   var widget=new WindowInteropHelper(this).Handle;
   if(widget==IntPtr.Zero||PresentationSource.FromVisual(canvas)==null)return;
   var area=FocusScreenBounds();
+  if(area.IsEmpty){CloseFocusBackdrop();focusBackdropUnavailable=true;RefreshCascade();return;}
   if(focusLayer!=null){
-   if(area!=focusLayerBounds){
+   if(area!=focusLayerBounds||!FocusLayerMatches(focusLayer,area)){
+    if(!PositionFocusLayer(focusLayer,widget,area,0x210)){CloseFocusBackdrop();focusBackdropUnavailable=true;RefreshCascade();return;}
     focusLayerBounds=area;
-    SetWindowPos(focusLayer.Handle,widget,area.Left,area.Top,area.Width,area.Height,0x210);
    }
-   UpdateFocusCutout();StartFocusAnimation();SyncPopupInput();return;
+   if(!UpdateFocusCutout()){CloseFocusBackdrop();focusBackdropUnavailable=true;RefreshCascade();return;}
+   StartFocusAnimation();SyncPopupInput();return;
   }
   if(!TransparencyAllowed()){focusBackdropUnavailable=true;RefreshCascade();return;}
   try{
@@ -150,11 +161,12 @@ sealed partial class LensWindow {
    }
    // Present the widget above its own click-through backdrop, without activating either window.
    SetWindowPos(widget,Topmost?AboveNormal:IntPtr.Zero,0,0,0,0,KeepSizePositionAndFocus);
-   if(!SetWindowPos(focusLayer.Handle,widget,area.Left,area.Top,area.Width,area.Height,0x250)){
+   if(!PositionFocusLayer(focusLayer,widget,area,0x210)){
     CloseFocusBackdrop();focusBackdropUnavailable=true;RefreshCascade();return;
    }
-   UpdateFocusCutout();ShowWindow(focusLayer.Handle,4); // SW_SHOWNOACTIVATE
-   SetWindowPos(focusLayer.Handle,widget,area.Left,area.Top,area.Width,area.Height,0x210);
+   if(!UpdateFocusCutout()){CloseFocusBackdrop();focusBackdropUnavailable=true;RefreshCascade();return;}
+   ShowWindow(focusLayer.Handle,4); // SW_SHOWNOACTIVATE
+   if(!PositionFocusLayer(focusLayer,widget,area,0x210)){CloseFocusBackdrop();focusBackdropUnavailable=true;RefreshCascade();return;}
    StartFocusAnimation();SyncPopupInput();
   }catch(System.ComponentModel.Win32Exception){CloseFocusBackdrop();focusBackdropUnavailable=true;RefreshCascade();}
  }
