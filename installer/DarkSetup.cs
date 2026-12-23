@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -61,6 +61,9 @@ namespace DugaSetup {
     if(args.Contains("/S")||args.Contains("--silent")){VerifyPayload();return Install(args.Contains("/DESKTOP"));}
     var app=new Application();
     var w=LoadWindow();w.Title="DUGA "+SetupBuild.Version+" Setup";
+    w.Icon=FrostLineLens.DugaBrand.AtSize(32);
+    Find<Image>(w,"BrandHeader").Source=FrostLineLens.DugaBrand.AtSize(32);
+    Find<Image>(w,"BrandHero").Source=FrostLineLens.DugaBrand.AtSize(256);
     var primary=Find<Button>(w,"Primary");var cancel=Find<Button>(w,"Cancel");var close=Find<Button>(w,"CloseButton");
     var en=Find<Button>(w,"English");var ru=Find<Button>(w,"Russian");var desktop=Find<CheckBox>(w,"Desktop");
     var status=Find<TextBlock>(w,"Status");var progress=Find<ProgressBar>(w,"Progress");
