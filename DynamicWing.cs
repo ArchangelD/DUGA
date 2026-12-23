@@ -66,9 +66,10 @@ sealed partial class LensWindow {
    foreach(double half in new[]{standard,Math.Min(standard,70),Math.Min(standard,52)}){
     var natural=WingLayout(anchor,preferred,count,half,size,rootHalf);
     double spacing=count<=1?0:(size+8)/(2*Math.Sin(half*Math.PI/(180*(count-1))));
-    double stem=natural.Orbit-natural.Radius-size/2;
+    double fullStem=natural.Orbit-natural.Radius-size/2;
+    foreach(var stem in new[]{fullStem,Math.Max(3,fullStem*.5),3.0}.Distinct()){
     double minimum=Math.Max(spacing,rootHalf+size/2+Math.Max(10,stem+4));
-    for(double orbit=natural.Orbit;;orbit=Math.Max(minimum,orbit-4)){
+    for(double orbit=Math.Max(minimum,natural.Orbit-fullStem+stem);;orbit=Math.Max(minimum,orbit-4)){
      var candidate=CompactWing(new WingArc(anchor,preferred,count,orbit,half,size,stem),root);
      var bounds=WingBounds(candidate);
      if(area.Contains(bounds))return candidate;
@@ -76,6 +77,7 @@ sealed partial class LensWindow {
                   Math.Max(0,area.Top-bounds.Top)+Math.Max(0,bounds.Bottom-area.Bottom);
      if(score<bestScore){bestScore=score;best=candidate;}
      if(orbit<=minimum)break;
+    }
     }
    }
    if(size<=minSize)break;
@@ -92,6 +94,11 @@ sealed partial class LensWindow {
   if(shift<.01)return arc;
   Func<double,WingArc> nudge=offset=>arc.Translated(-arc.Axis*offset);
   Func<WingArc,bool> clear=candidate=>{
+   for(int k=0;k<=24;k++){
+    var point=candidate.RailAt(k/24.0);
+    if((point-LayoutCenter).Length<mainRadius+5)return false;
+    for(int j=0;j<RevealedCount;j++)if((point-centers[j]).Length<items[j].Width/2+5)return false;
+   }
    for(int i=0;i<candidate.Count;i++){
     var icon=candidate.Icon(i);
     var rail=candidate.Center+candidate.Ray(i)*candidate.Radius;
@@ -169,16 +176,16 @@ sealed partial class LensWindow {
    if(arc3==null)return;
    wingPreviewRoot=root;wingPreviewChild=child;wingPreviewCount=quantity;
    foreach(var rail in WingRails(arc3,BrightWhiteActive?.75:.5))wingDropPreview.Add(rail.Path);
-   QueueMask();return;
+   ProtectLineGroups();QueueMask();return;
   }
   var anchor=centers[i];
   ParkedWing parked;
   var existing=root/8!=page?null:activeWing==i?wingStrip:parkedWings.TryGetValue(i,out parked)?parked.Strip:null;
-  var arc=existing!=null&&existing.Arc.Shared?existing.Arc:FitWingArc(anchor,i,quantity,CascadeBounds());
+  var arc=existing!=null&&existing.Arc.Shared?existing.Arc:FitVisibleWingArc(anchor,i,quantity,CascadeBounds());
   wingPreviewRoot=root;wingPreviewCount=quantity;
   foreach(var visual in wingVisuals)visual.Visibility=Visibility.Hidden;
   foreach(var rail in WingRails(arc,BrightWhiteActive?.75:.5))wingDropPreview.Add(rail.Path);
-  QueueMask();
+  ProtectLineGroups();QueueMask();
  }
  void ClearWingDropPreview(){
   if(wingPreviewRoot<0)return;
@@ -214,7 +221,7 @@ sealed partial class LensWindow {
    }
    int previousCount=targets.Count;
    while(targets.Count<8){targets.Add("notepad.exe");labels.Add("Direction fixture");}
-   RefreshPage();SetMore(true);
+   RefreshPage();
    for(int root=0;root<8;root++){
     if(root>=RevealedCount)break;
     var current=Links(root);var added=new Branch("Direction fixture","notepad.exe");current.Add(added);
@@ -226,7 +233,7 @@ sealed partial class LensWindow {
     }finally{RemoveWing();current.Remove(added);}
    }
    targets.RemoveRange(previousCount,targets.Count-previousCount);labels.RemoveRange(previousCount,labels.Count-previousCount);
-   RefreshPage();SetMore(false);ShowWing(parent);
+   RefreshPage();ShowWing(parent);
    Check(wingCenters.Count==15&&wingVisuals.FindAll(x=>x is System.Windows.Shapes.Path).Count==17,"large branch draws only two half-arcs and separate outside stems");
    Check(wingVisuals.OfType<System.Windows.Shapes.Path>().Take(2).All(r=>((PathGeometry)r.Data).Figures[0].Segments[0] is ArcSegment),"shortcut group has no interior connector");
    Check(ApplyNativeMask()&&NativeIncludes(arc.Middle)&&NativeIncludes(wingCenters[14]),"native region keeps shared arc and last icon visible");

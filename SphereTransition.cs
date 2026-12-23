@@ -33,6 +33,7 @@ sealed partial class LensWindow {
   sphereScale.ScaleX=sphereScale.ScaleY=ratio;
   if(settingMode){
    RenderMotion(Clamp((ms-SettingsArcDelay)/RevealDuration));
+   if(UseCustomWingMotion)RenderRootCustomOpening(motionStyle,phase,extraPhase);
    double back=Clamp((ms-225)/150);
    backQuick.Opacity=back;backQuick.IsHitTestVisible=back>=.7;backQuick.IsTabStop=back>=.7;
   }

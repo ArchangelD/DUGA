@@ -23,6 +23,7 @@ sealed partial class LensWindow {
  }
  sealed class WingStrip {
   public WingArc Arc;
+  public BranchStroke[] Rails;
   public Point Anchor;
   public List<Branch> Links;
   public readonly Dictionary<int,WingCell> Cells=new Dictionary<int,WingCell>();
@@ -79,7 +80,7 @@ sealed partial class LensWindow {
   button.MouseLeave+=(s,e)=>Schedule();
   button.Click+=(s,e)=>{
    if(group==null&&link.Children.Count>0){
-    if(thirdRoot==parent&&thirdParent==link)CloseThirdWing();else ShowThirdWing(parent,link);
+    if(thirdRoot==parent&&thirdParent==link){CloseThirdWing();if(launcherEdgeFactor!=1||wingRoomReserve>0)RebuildWingRing(CaptureWingOffsets(),parent);}else ShowThirdWing(parent,link);
    }else RunShortcut(link.Target,link.Name);
   };
   if(group==null){
@@ -98,6 +99,7 @@ sealed partial class LensWindow {
  }
  void DrawWingStrip(WingStrip strip,double offset,bool opening,int parent,List<FrameworkElement> visuals,List<Point> shownCenters,Branch group){
   if(strip==null)return;
+  if(!opening)FinishWingOpening(strip);
   strip.Offset=BoundOffset(offset,strip.Max);
   int first=Math.Max(0,(int)Math.Ceiling(strip.Offset-.73));
   int last=Math.Min(strip.Links.Count-1,(int)Math.Floor(strip.Offset+strip.Arc.Count-1+.73));
@@ -121,7 +123,7 @@ sealed partial class LensWindow {
   if(wingStrip==null){StopWingScroll();return;}
   double t=Clamp(wingScrollClock.Elapsed.TotalMilliseconds/195);
   RenderWingStrip(wingStrip.From+(wingStrip.Target-wingStrip.From)*Ease(t));
-  if(t>=1)StopWingScroll();
+  if(t>=1){StopWingScroll();ProtectLineGroups();}
  }
  bool MakeWingCurrent(int root){
   if(root==activeWing)return wingStrip!=null;
@@ -141,7 +143,7 @@ sealed partial class LensWindow {
   if(activeWing==thirdRoot&&Math.Abs(target-wingStrip.Offset)>.001)CloseThirdWing();
   StopWingScroll();hint.Visibility=Visibility.Collapsed;
   wingStrip.Target=BoundOffset(target,wingStrip.Max);
-  if(testMode||!SystemParameters.ClientAreaAnimation||Math.Abs(wingStrip.Target-wingStrip.Offset)<.001){RenderWingStrip(wingStrip.Target);return;}
+  if(testMode||!SystemParameters.ClientAreaAnimation||Math.Abs(wingStrip.Target-wingStrip.Offset)<.001){RenderWingStrip(wingStrip.Target);ProtectLineGroups();return;}
   wingStrip.From=wingStrip.Offset;wingScrollClock.Restart();wingScrolling=true;
   CompositionTarget.Rendering+=OnWingScrollFrame;
  }

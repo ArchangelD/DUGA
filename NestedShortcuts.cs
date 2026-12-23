@@ -55,16 +55,19 @@ sealed partial class LensWindow {
   return node;
  }
  void RemoveWing(){
+  ClearRootProtection();StopShortcutMicroMotion();
+  StopAllWingOpenings();
   CloseThirdWing();
   EndWingDrag();
   StopWingScroll();wingWheelRoot=-1;wingWheelRemainder=0;
   foreach(var wing in parkedWings.Values)foreach(var visual in wing.Visuals)canvas.Children.Remove(visual);
   parkedWings.Clear();RemoveActiveWing();
+  if(!settingMode&&(launcherEdgeFactor!=1||wingRoomReserve>0)){launcherEdgeFactor=1;wingRoomReserve=0;ApplyLayoutDimensions();QueueMask();}
  }
  void RemoveActiveWing(){
   if(thirdRoot==activeWing)CloseThirdWing();
   if(wingDragRoot==activeWing&&activeWing>=0)EndWingDrag();
-  StopWingScroll();wingStrip=null;
+  StopWingScroll();FinishWingOpening(wingStrip);wingStrip=null;
    ClearWingDropPreview();
   activeWing=-1;
   foreach(var node in wingVisuals)canvas.Children.Remove(node);
@@ -76,6 +79,7 @@ sealed partial class LensWindow {
   return (p-(anchor+t*v)).LengthSquared<=19*19;
  }
  void ShowWing(int slotIndex,int requestedOffset=-1){
+  IdleState(true);
   int slot=page*8+slotIndex;
   if(!open||settingMode||draggingItem!=null||slotIndex<0||slotIndex>=RevealedCount)return;
   if(activeWing==slotIndex&&requestedOffset<0)return;
@@ -86,20 +90,20 @@ sealed partial class LensWindow {
    var offsets=CaptureWingOffsets();offsets[slotIndex]=Math.Max(0,requestedOffset);
    RebuildWingRing(offsets,slotIndex,slotIndex);return;
   }
-  RemoveWing();
-  var anchor=centers[slotIndex];var arc=FitWingArc(anchor,slotIndex,Math.Min(links.Count,WingPageSize),CascadeBounds());
-  KeepOpenedBranchOnScreen(WingBounds(arc));
-  PaintWing(slotIndex,requestedOffset,arc,true);
+  RebuildWingRing(new Dictionary<int,int>{{slotIndex,Math.Max(0,requestedOffset)}},slotIndex,slotIndex);
  }
  void PaintWing(int root,int offset,WingArc arc,bool animate){
   activeWing=root;activeWingIconSize=arc.IconSize;
   wingStrip=new WingStrip{Arc=arc,Anchor=arc.Center,Links=Links(page*8+root)};
   wingStrip.Target=BoundOffset(offset,wingStrip.Max);
-  foreach(var rail in WingRails(arc,BrightWhiteActive?1:.64)){
-   wingVisuals.Add(rail.Path);if(animate)AnimateWingRail(rail,0,180);
+  bool custom=animate&&UseCustomWingMotion;
+  wingStrip.Rails=new List<BranchStroke>(WingRails(arc,BrightWhiteActive?1:.64)).ToArray();
+  foreach(var rail in wingStrip.Rails){
+   wingVisuals.Add(rail.Path);if(animate&&!custom)AnimateWingRail(rail,0,180);
   }
   if(wingStrip.Max>0)AddWingDragRail(root,arc);
-  RenderWingStrip(wingStrip.Target,animate);
+  RenderWingStrip(wingStrip.Target,animate&&!custom);
+  if(custom)StartWingOpening(wingStrip,centers[root]);
  }
 
  ContextMenu WingMenu(int parent,Branch link){
@@ -115,6 +119,7 @@ sealed partial class LensWindow {
    pick.Click+=(s,e)=>PickThirdTarget(parent,link,folder);add.Items.Add(pick);
   }
   cm.Items.Add(add);
+  cm.Items.Add(AddToArcMenu(Links(page*8+parent).Count<WingLimit,folder=>AddWing(parent,folder)));
   cm.Items.Add(CreateReplaceMenu(parent,link));
   var favorite=new MenuItem{Header=FavoriteAction(link.Target)};favorite.Click+=(s,e)=>ToggleFavorite(link.Target);cm.Items.Add(favorite);
   cm.Opened+=(s,e)=>favorite.Header=FavoriteAction(link.Target);
@@ -124,6 +129,14 @@ sealed partial class LensWindow {
   var transfer=new MenuItem{Header=L10n.T("Переместить в группу","Move to group")};cm.Items.Insert(0,transfer);cm.Opened+=(s,e)=>{menuOpen=true;int slot=page*8+parent;int child=Links(slot).IndexOf(link);if(child>=0)PopulateGroupMoves(transfer,new MoveRef(slot,child));};
   cm.Closed+=(s,e)=>{menuOpen=false;outsideSince=-1;Schedule();};
   return cm;
+ }
+ MenuItem AddToArcMenu(bool enabled,Action<bool> pickTarget){
+  var entry=new MenuItem{Header=L10n.T("Добавить на эту дугу","Add to this arc"),IsEnabled=enabled};
+  foreach(bool folder in new[]{false,true}){
+   var pick=new MenuItem{Header=folder?L10n.T("Папку…","Folder…"):L10n.T("Файл или программу…","File or app…")};
+   pick.Click+=(s,e)=>pickTarget(folder);entry.Items.Add(pick);
+  }
+  return entry;
  }
  MenuItem CreateReplaceMenu(int index,Branch child){
   var replace=new MenuItem{Header=L10n.T("Заменить ярлык","Replace shortcut")};
@@ -170,7 +183,7 @@ sealed partial class LensWindow {
   bool prior=menuOpen;menuOpen=true;string path=null;
   try{path=PickTarget(folder);}finally{menuOpen=prior;}
   if(path==null)return;
-  string kept;if(!TryKeepShortcutTarget(path,out kept)){ReportShortcutCopyFailure();return;}RememberShortcutEdit();list.Add(new Branch(LabelFor(path),kept));SaveSettings();SetOpen(true);if(index>=4)SetMore(true);RefreshWingOffset(index,WingOffsetForChild(slot,list.Count-1));
+  string kept;if(!TryKeepShortcutTarget(path,out kept)){ReportShortcutCopyFailure();return;}RememberShortcutEdit();list.Add(new Branch(LabelFor(path),kept));SaveSettings();SetOpen(true);RefreshWingOffset(index,WingOffsetForChild(slot,list.Count-1));
  }
  string PickTarget(bool folder){
   if(folder){using(var dlg=new System.Windows.Forms.FolderBrowserDialog{Description=L10n.T("Выбери папку для ярлыка","Choose a folder for the shortcut"),ShowNewFolderButton=false})

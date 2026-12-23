@@ -18,7 +18,7 @@ sealed partial class LensWindow {
    Math.Max(work.Top+work.Height/2.0,work.Bottom-(H/2+MarginSpace+30)/transform.M22));
   var shift=transform.Transform(target-current);
   Left+=shift.X;Top+=shift.Y;
-  QueueMask();SaveSettings();
+  RefitOpenedSettings(true);QueueMask();CaptureWidgetPlacement();SaveSettings();
  }
 }
 }

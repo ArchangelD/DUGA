@@ -1,4 +1,4 @@
-Unicode true
+﻿Unicode true
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
 !include "WinVer.nsh"
@@ -6,13 +6,13 @@ Unicode true
 !include "Sections.nsh"
 
 !ifndef VERSION
-!define VERSION "2.48"
+!define VERSION "2.74"
 !endif
 !ifndef VERSION_FULL
-!define VERSION_FULL "2.48.0.0"
+!define VERSION_FULL "2.74.0.0"
 !endif
 !ifndef APP_EXE
-!define APP_EXE "DUGA.build.exe"
+!define APP_EXE "DUGA.exe"
 !endif
 !ifndef APP_ICON
 !define APP_ICON "DUGA-Orb.ico"

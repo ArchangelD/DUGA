@@ -98,6 +98,8 @@ sealed partial class LensWindow {
  }
  void InitFocusBackdrop(){
   focusFade.Tick+=(s,e)=>AnimateFocusBackdrop();
+  orb.SizeChanged+=(s,e)=>QueueAllFocusCutouts();settingDisk.SizeChanged+=(s,e)=>QueueAllFocusCutouts();
+  LocationChanged+=(s,e)=>QueueAllFocusCutouts();IsVisibleChanged+=(s,e)=>QueueAllFocusCutouts();
   IsVisibleChanged+=(s,e)=>SyncFocusBackdrop();
   StateChanged+=(s,e)=>SyncFocusBackdrop();
   LocationChanged+=(s,e)=>{if(focusLayer!=null)SyncFocusBackdrop();};
@@ -112,6 +114,7 @@ sealed partial class LensWindow {
   SyncFocusBackdrop();RefreshCascade();SaveSettings();
  }
  void ResumeFocusBackdrop(){
+  if(ManagedWidget)foreach(var slot in fleet)if(slot.Window!=this&&slot.Window!=null&&slot.Monitor==widgetSlot.Monitor)slot.Window.SuspendFocusBackdrop();
   if(!focusBackdrop)return;
   focusBackdropSuppressed=false;SyncFocusBackdrop();
  }
@@ -137,7 +140,7 @@ sealed partial class LensWindow {
     focusLayerBounds=area;
     SetWindowPos(focusLayer.Handle,widget,area.Left,area.Top,area.Width,area.Height,0x210);
    }
-   StartFocusAnimation();SyncPopupInput();return;
+   UpdateFocusCutout();StartFocusAnimation();SyncPopupInput();return;
   }
   if(!TransparencyAllowed()){focusBackdropUnavailable=true;RefreshCascade();return;}
   try{
@@ -150,7 +153,7 @@ sealed partial class LensWindow {
    if(!SetWindowPos(focusLayer.Handle,widget,area.Left,area.Top,area.Width,area.Height,0x250)){
     CloseFocusBackdrop();focusBackdropUnavailable=true;RefreshCascade();return;
    }
-   ShowWindow(focusLayer.Handle,4); // SW_SHOWNOACTIVATE
+   UpdateFocusCutout();ShowWindow(focusLayer.Handle,4); // SW_SHOWNOACTIVATE
    SetWindowPos(focusLayer.Handle,widget,area.Left,area.Top,area.Width,area.Height,0x210);
    StartFocusAnimation();SyncPopupInput();
   }catch(System.ComponentModel.Win32Exception){CloseFocusBackdrop();focusBackdropUnavailable=true;RefreshCascade();}
@@ -168,7 +171,7 @@ sealed partial class LensWindow {
   if(focusAlpha>=255)focusFade.Stop();
  }
  void CloseFocusBackdrop(){
-  focusFade.Stop();
+  focusFade.Stop();focusCutoutKey=null;
   if(focusLayer!=null){focusLayer.Dispose();focusLayer=null;}
   focusAlpha=0;
  }

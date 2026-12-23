@@ -62,11 +62,9 @@ sealed partial class LensWindow {
   var oldSize=(int[])layoutSize.Clone();
   try{
    while(labels.Count<5){labels.Add("Fixture "+labels.Count);targets.Add("notepad.exe");}
-   page=0;RefreshPage();SetOpen(true);SetMore(false);
-   moreQuick.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-   Check(moreOpen,"More expands extras on its first click");
-   moreQuick.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-   Check(!moreOpen,"More collapses extras on its second click");
+   page=0;RefreshPage();SetOpen(true);
+   Check(items[4].Visibility==Visibility.Visible&&items[4].IsHitTestVisible,"root extras show without a separate button");
+   Collapse();SetOpen(true);Check(items[4].Visibility==Visibility.Visible&&items[4].IsHitTestVisible,"every reopening shows all occupied root slots");
    SwitchSettings(true);GoToSettingsPage(SettingPage.Geometry);
    SelectDimension(1);CommitDimension(100);
    SelectDimension(3);CommitDimension(100);

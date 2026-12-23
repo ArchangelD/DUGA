@@ -16,20 +16,18 @@ sealed partial class LensWindow {
  void SetLanguage(bool russian){
   if(L10n.Russian==russian)return;
   L10n.Russian=russian;
-  RefreshLanguage();
-  SaveSettings();
+  if(ManagedWidget){foreach(var slot in fleet){slot.Window.RefreshLanguage();slot.Window.SaveSettings();}}else{RefreshLanguage();SaveSettings();}
  }
  void RefreshLanguage(){
   if(orb==null)return;
   System.Windows.Automation.AutomationProperties.SetName(orb,L10n.T("Линза. Раскрыть ярлыки","DUGA orb. Show shortcuts"));
   System.Windows.Automation.AutomationProperties.SetName(settingDisk,L10n.T("Шар настроек. Назад к ярлыкам","Settings orb. Back to shortcuts"));
-  System.Windows.Automation.AutomationProperties.SetName(closeCue,L10n.T("Закрыть DUGA","Close DUGA"));
-  closeCue.ToolTip=L10n.T("Закрыть DUGA","Close DUGA");
+  System.Windows.Automation.AutomationProperties.SetName(closeCue,L10n.T("Свернуть DUGA в трей","Hide DUGA to tray"));
+  closeCue.ToolTip=L10n.T("Свернуть DUGA в трей","Hide DUGA to tray");
   addQuick.ToolTip=L10n.T("Добавить ярлык","Add shortcut");
-  moreQuick.ToolTip=L10n.T("Показать дополнительные ярлыки","Show more shortcuts");
   backQuick.Content=L10n.T("‹ Назад","‹ Back");backQuick.ToolTip=L10n.T("Назад к ярлыкам","Back to shortcuts");
   colorValue.ToolTip=L10n.T("Скопировать HEX","Copy HEX");
-  foreach(var control in new[]{closeCue,addQuick,moreQuick,backQuick,colorValue})System.Windows.Automation.AutomationProperties.SetName(control,(string)control.ToolTip);
+  foreach(var control in new[]{closeCue,addQuick,backQuick,colorValue})System.Windows.Automation.AutomationProperties.SetName(control,(string)control.ToolTip);
   for(int i=0;i<SettingCount;i++)UpdateSettingsCaption(i);
   if(!settingMode)RemoveWing();
   RefreshCascade();UpdateBadge();UpdateColorControls();QueueMask();

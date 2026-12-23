@@ -24,16 +24,18 @@ sealed partial class LensWindow {
   startupEntry.Click+=(s,e)=>ToggleStartup();
   trayMenu.Opening+=(s,e)=>UpdateStartupMenu();
   trayMenu.Items.Add(startupEntry);
-  var searchEntry=new Forms.ToolStripMenuItem(L10n.T("Поиск ярлыков…","Search shortcuts…"),null,(s,e)=>Dispatcher.BeginInvoke(new Action(ShowShortcutSearch)));
+  var searchEntry=new Forms.ToolStripMenuItem(L10n.T("Поиск ярлыков…","Search shortcuts…"),null,(s,e)=>Dispatcher.BeginInvoke(new Action(()=>{var w=IsFleetHost?PreferredWidget():this;if(w!=null){if(w.ManagedWidget)w.SetWidgetHidden(false);w.ShowShortcutSearch();}})));
   trayMenu.Opening+=(s,e)=>searchEntry.ShortcutKeyDisplayString=shortcutSearchWindow==IntPtr.Zero?"":ShortcutSearchKeys;
   trayMenu.Items.Add(searchEntry);
-  trayMenu.Items.Add(L10n.T("Управление ярлыками…","Manage shortcuts…"),null,(s,e)=>Dispatcher.BeginInvoke(new Action(()=>OpenShortcutOrganizer(false))));
+  trayMenu.Items.Add(L10n.T("Управление ярлыками…","Manage shortcuts…"),null,(s,e)=>Dispatcher.BeginInvoke(new Action(()=>{var w=IsFleetHost?PreferredWidget():this;if(w!=null){if(w.ManagedWidget)w.SetWidgetHidden(false);w.OpenShortcutOrganizer(false);}})));
   AddRevealTrayMenu(trayMenu);
-  var undoEntry=new Forms.ToolStripMenuItem(L10n.T("Отменить действие с ярлыком","Undo shortcut change"),null,(s,e)=>UndoShortcutEdit());
-  trayMenu.Items.Add(undoEntry);trayMenu.Opening+=(s,e)=>undoEntry.Enabled=CanUndoShortcutEdit;
+  var undoEntry=new Forms.ToolStripMenuItem(L10n.T("Отменить действие с ярлыком","Undo shortcut change"),null,(s,e)=>{var w=IsFleetHost?PreferredWidget():this;if(w!=null)w.UndoShortcutEdit();});
+  trayMenu.Items.Add(undoEntry);trayMenu.Opening+=(s,e)=>{var w=IsFleetHost?PreferredWidget():this;undoEntry.Enabled=w!=null&&w.CanUndoShortcutEdit;};
   AddLanguageTrayMenu(trayMenu);
+  if(IsFleetHost)AddFleetTrayMenu(trayMenu);
   trayMenu.Items.Add(new Forms.ToolStripSeparator());
-  trayMenu.Items.Add(L10n.T("Выйти из DUGA","Exit DUGA"),null,(s,e)=>Close());
+  trayMenu.Items.Add(L10n.T("Выйти из DUGA","Exit DUGA"),null,(s,e)=>{if(IsFleetHost)ExitFleet();else Close();});
+  GraphiteTrayRenderer.Apply(trayMenu);
   tray=new Forms.NotifyIcon{Icon=trayArt??Drawing.SystemIcons.Application,Text=L10n.T("DUGA — запущена","DUGA is running"),ContextMenuStrip=trayMenu,Visible=visible};
   if(visible){RegisterShortcutSearch();UpdateStartupMenu();}
   tray.MouseUp+=OnTrayMouseUp;
@@ -47,10 +49,12 @@ sealed partial class LensWindow {
   if(e.Button==Forms.MouseButtons.Left)QueueRevealFromTray();
  }
  void QueueRevealFromTray(){
-  Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background,new Action(RevealFromTray));
+  Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background,new Action(()=>{var w=IsFleetHost?PreferredWidget():this;if(w!=null)w.RevealFromTray();}));
  }
  void RevealFromTray(){
-  if(exiting)return;
+  if(ManagedWidget&&widgetSlot.Missing)return;
+  if(exiting)FinishHideToTray();
+  if(ManagedWidget){if(!IsVisible)SetWidgetHidden(false);MarkWidgetShown();}
   if(WindowState==System.Windows.WindowState.Minimized)WindowState=System.Windows.WindowState.Normal;
   if(!IsVisible)Show();
   FitNativeCanvas(new WindowInteropHelper(this).Handle);
@@ -58,7 +62,7 @@ sealed partial class LensWindow {
   ResumeFocusBackdrop();
   var hwnd=new WindowInteropHelper(this).Handle;
   if(hwnd!=IntPtr.Zero){
-   SetWindowPos(hwnd,Topmost||hazeLifted?AboveNormal:IntPtr.Zero,0,0,0,0,KeepSizePositionAndFocus|0x40);
+   SetWindowPos(hwnd,Topmost?AboveNormal:IntPtr.Zero,0,0,0,0,KeepSizePositionAndFocus|0x40);
    FocusLauncherOnRequest(true);
   }
   QueueMask();
@@ -68,6 +72,7 @@ sealed partial class LensWindow {
    return key==null?null:key.GetValue(RunValue,null,RegistryValueOptions.DoNotExpandEnvironmentNames) as string;
  }
  void UpdateStartupMenu(){
+  if(startupEntry==null){UpdateSettingsCaption(6);return;}
   try{
    var current=ReadStartup();
    startupEntry.Checked=string.Equals(current,StartupCommand,StringComparison.OrdinalIgnoreCase);
@@ -83,7 +88,7 @@ sealed partial class LensWindow {
     if(string.Equals(key.GetValue(RunValue) as string,StartupCommand,StringComparison.OrdinalIgnoreCase))key.DeleteValue(RunValue,false);
     else key.SetValue(RunValue,StartupCommand,RegistryValueKind.String);
    }
-   UpdateStartupMenu();
+   if(ManagedWidget){fleetHost.UpdateStartupMenu();foreach(var slot in fleet)slot.Window.UpdateSettingsCaption(6);}else UpdateStartupMenu();
   }catch(UnauthorizedAccessException e){ReportStartupError(e);}
    catch(System.Security.SecurityException e){ReportStartupError(e);}
    catch(IOException e){ReportStartupError(e);}
@@ -93,6 +98,13 @@ sealed partial class LensWindow {
   CreateTray(false);
   try{
    Check(trayArt!=null&&!tray.Visible&&tray.Text==L10n.T("DUGA — запущена","DUGA is running")&&trayMenu.Items.Count==9,"tray points to the built-in orb and has explicit status");
+   if(!Forms.SystemInformation.HighContrast){
+    Check(trayMenu.Renderer is GraphiteTrayRenderer,"graphite tray renderer");
+    foreach(var item in new[]{(Forms.ToolStripMenuItem)trayMenu.Items[4],(Forms.ToolStripMenuItem)trayMenu.Items[6]})
+     Check(item.DropDown.Renderer is GraphiteTrayRenderer&&item.DropDown.BackColor==trayMenu.BackColor,"graphite tray submenu renderer");
+    trayMenu.PerformLayout();
+    Check(trayMenu.Region!=null&&!trayMenu.Region.IsVisible(0,0)&&trayMenu.Region.IsVisible(trayMenu.Width/2,1),"rounded native tray region");
+   }
    Check(StartupCommand=="\""+ExePath+"\""&&File.Exists(ExePath)&&!startupEntry.Checked,"startup targets this EXE with a quoted path and is not changed on launch");
   }finally{DisposeTray();}
  }

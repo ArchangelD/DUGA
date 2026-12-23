@@ -79,8 +79,10 @@ sealed partial class LensWindow {
   Action<bool> highlight=active=>{
    if(active){if(edgeBefore==null)edgeBefore=body.Stroke;body.Stroke=hoverBrush;}
    else if(edgeBefore!=null){body.Stroke=edgeBefore;edgeBefore=null;}
+   RefreshIconPlate((Grid)b.Content);
   };
   b.AllowDrop=true;
+  b.GiveFeedback+=(s,e)=>{if(draggingItem!=null)UpdateShortcutGhostFromCursor();};
   b.PreviewMouseLeftButtonDown+=(s,e)=>{start=e.GetPosition(b);};
   b.PreviewMouseLeftButtonUp+=(s,e)=>{start=null;};
   b.PreviewMouseMove+=(s,e)=>{
@@ -89,9 +91,12 @@ sealed partial class LensWindow {
    if(Math.Abs(now.X-start.Value.X)<SystemParameters.MinimumHorizontalDragDistance&&Math.Abs(now.Y-start.Value.Y)<SystemParameters.MinimumVerticalDragDistance)return;
    var item=getItem();if(!IsValidMove(item))return;
    e.Handled=true;start=null;b.ReleaseMouseCapture();
-   draggingItem=item;dragKey=Guid.NewGuid().ToString("N");stopPointerForDrag();
+   draggingItem=item;dragKey=Guid.NewGuid().ToString("N");stopPointerForDrag();BeginShortcutGhost(b);
    try{DragDrop.DoDragDrop(b,new DataObject(DragType,dragKey),DragDropEffects.Move);}
-   finally{draggingItem=null;dragKey=null;highlight(false);outsideSince=-1;Schedule();}
+   finally{
+    draggingItem=null;dragKey=null;RemoveShortcutGhost();highlight(false);outsideSince=-1;
+    var settle=pendingShortcutSettle;pendingShortcutSettle=null;if(settle!=null)settle();Schedule();
+   }
   };
   DragEventHandler can=(s,e)=>{
    bool ctrl=(e.KeyStates&DragDropKeyStates.ControlKey)!=0;
@@ -99,17 +104,23 @@ sealed partial class LensWindow {
    bool valid=ours&&!settingMode&&CanTransfer(draggingItem,getItem(),ctrl);
    var incoming=ours?new string[0]:IncomingShortcuts(e,getItem());
    e.Effects=valid?DragDropEffects.Move:incoming.Length>0?DragDropEffects.Copy:DragDropEffects.None;
-   highlight(e.Effects!=DragDropEffects.None);if(!ours)PreviewWingDrop(incoming.Length==0?null:getItem(),incoming.Length);e.Handled=true;
+   highlight(e.Effects!=DragDropEffects.None);SetShortcutDragTarget(b,e.Effects!=DragDropEffects.None);if(!ours)PreviewWingDrop(incoming.Length==0?null:getItem(),incoming.Length);e.Handled=true;
   };
   b.PreviewDragEnter+=can;b.PreviewDragOver+=can;
-  b.PreviewDragLeave+=(s,e)=>{highlight(false);ClearWingDropPreview();};
+  b.PreviewDragLeave+=(s,e)=>{highlight(false);SetShortcutDragTarget(b,false);ClearWingDropPreview();};
   b.PreviewDrop+=(s,e)=>{ClearWingDropPreview();
    bool ctrl=(e.KeyStates&DragDropKeyStates.ControlKey)!=0;
    if(draggingItem==null||!e.Data.GetDataPresent(DragType,false)||!Equals(e.Data.GetData(DragType,false),dragKey)){
     var target=getItem();
     e.Effects=AddDroppedShortcuts(IncomingShortcuts(e,target),target)>0?DragDropEffects.Copy:DragDropEffects.None;
-   }else e.Effects=Transfer(draggingItem,getItem(),ctrl)?DragDropEffects.Move:DragDropEffects.None;
-   highlight(false);e.Handled=true;
+    if(e.Effects==DragDropEffects.Copy)PulseDroppedTarget(target);
+   }else {
+    var from=draggingItem;var to=getItem();
+    var settle=PrepareShortcutSettle(from,to,ctrl);
+    if(Transfer(from,to,ctrl)){e.Effects=DragDropEffects.Move;pendingShortcutSettle=settle;}
+    else e.Effects=DragDropEffects.None;
+   }
+   highlight(false);SetShortcutDragTarget(b,false);e.Handled=true;
   };
  }
  void stopPointerForDrag(){CloseShortcutCommands(false);closeTimer.Stop();hint.Visibility=Visibility.Collapsed;QueueMask();}

@@ -13,11 +13,19 @@ sealed partial class LensWindow {
    all[activeWing]=(int)Math.Round(wingStrip.Target);
   return all;
  }
- void RebuildWingRing(Dictionary<int,int> offsets,int selected,int animateRoot=-1){
-  RemoveWing();
-  if(offsets.Count==0)return;
+ void RebuildWingRing(Dictionary<int,int> offsets,int selected,int animateRoot=-1,double maxFactor=1,double reserve=0){
+  RemoveWing();wingRoomReserve=reserve;
+  if(offsets.Count==0){if(launcherEdgeFactor!=1){launcherEdgeFactor=1;ApplyLayoutDimensions();}return;}
   if(!offsets.ContainsKey(selected))selected=offsets.Keys.OrderBy(i=>i).First();
   var layouts=PlanWingRing(offsets.Keys);
+  var area=CascadeBounds();
+  if((!testMode||edgeTestArea.HasValue)&&!area.IsEmpty){
+   for(int f=4;f>=0;f--){
+    double factor=maxFactor*f/4;
+    if(Math.Abs(launcherEdgeFactor-factor)>.001){launcherEdgeFactor=factor;ApplyLayoutDimensions();layouts=PlanWingRing(offsets.Keys);}
+    if(layouts.Values.All(a=>area.Contains(WingBounds(a))))break;
+   }
+  }
   var union=Rect.Empty;
   foreach(var arc in layouts.Values)union.Union(WingBounds(arc));
   for(int i=0;i<RevealedCount;i++){
@@ -25,17 +33,23 @@ sealed partial class LensWindow {
    union.Union(new Rect(centers[i].X-half,centers[i].Y-half,2*half,2*half));
   }
   KeepOpenedBranchOnScreen(union);
+  if((!testMode||edgeTestArea.HasValue)&&!area.IsEmpty&&!layouts.Values.All(a=>area.Contains(WingBounds(a)))){
+   layouts=layouts.Where(x=>area.Contains(WingBounds(x.Value))).ToDictionary(x=>x.Key,x=>x.Value);
+   if(layouts.Count==0){ShowHint(L10n.T("Мало места. Передвинь шар или уменьши размеры.","Not enough room. Move the orb or reduce the sizes."),centers[selected]);return;}
+   if(!layouts.ContainsKey(selected))selected=layouts.Keys.First();
+  }
   foreach(var pair in layouts.OrderBy(x=>x.Key==selected?1:0).ThenBy(x=>x.Key)){
    PaintWing(pair.Key,offsets[pair.Key],pair.Value,pair.Key==animateRoot);
    if(pair.Key!=selected)ParkActiveWing();
   }
+  ProtectLineGroups();
  }
  Dictionary<int,WingArc> PlanWingRing(IEnumerable<int> openRoots){
   var roots=openRoots.Distinct().OrderBy(i=>WingHeading(centers[i])).ToArray();
   var result=new Dictionary<int,WingArc>();
   if(roots.Length==0)return result;
   if(roots.Length==1){
-   int i=roots[0];result[i]=FitWingArc(centers[i],i,Math.Min(Links(page*8+i).Count,WingPageSize),CascadeBounds());return result;
+   int i=roots[0];var singleArea=CascadeBounds();if(wingRoomReserve>0&&singleArea.Width>wingRoomReserve*2&&singleArea.Height>wingRoomReserve*2)singleArea.Inflate(-wingRoomReserve,-wingRoomReserve);result[i]=FitVisibleWingArc(centers[i],i,Math.Min(Links(page*8+i).Count,WingPageSize),singleArea);return result;
   }
   var headings=roots.Select(i=>WingHeading(centers[i])).ToArray();
   var left=new double[roots.Length];var right=new double[roots.Length];
@@ -54,9 +68,15 @@ sealed partial class LensWindow {
   var area=CascadeBounds();
   // Fit the whole circle when the user's large settings would otherwise push sectors off the monitor.
   if(!area.IsEmpty){
-   double room=Math.Min(area.Width,area.Height)/2-4;
-   if(preferred+stem+size>room&&size>24)size=Math.Max(24,Math.Min(size,room-clearance-stem));
-   preferred=Math.Min(preferred,room-stem-size);
+   double room=double.PositiveInfinity;
+   for(int j=0;j<roots.Length;j++){
+    var axis=WingDirection(centers[roots[j]]);
+    for(int k=0;k<=16;k++)room=Math.Min(room,RayRoom(LayoutCenter,Rotate(axis,-left[j]+(left[j]+right[j])*k/16.0),size/2+6,area));
+   }
+   room-=wingRoomReserve+4;
+   if(preferred+stem+size/2>room)stem=Math.Max(3,Math.Min(stem,room-clearance-size/2));
+   if(preferred+stem+size/2>room&&size>24)size=Math.Max(24,Math.Min(size,2*(room-clearance-stem)));
+   preferred=Math.Min(preferred,room-stem-size/2);
   }
   double radius=Math.Max(clearance,preferred);
   double orbit=radius+stem+size/2;
@@ -92,7 +112,7 @@ sealed partial class LensWindow {
   try{
    Collapse();SetOpen(true);parallelArcs=true;
    while(targets.Count<8){targets.Add("notepad.exe");labels.Add("Other group");}
-   RefreshPage();SetMore(true);
+   RefreshPage();
    for(int root=0;root<8;root++){
     var itemsForRoot=Links(root);originals.Add(itemsForRoot.ToArray());itemsForRoot.Clear();
     for(int j=0;j<(root==0?2:24);j++)itemsForRoot.Add(new Branch("Ring "+root+" "+j,(j%2==0?"explorer.exe":"notepad.exe")));
@@ -123,7 +143,7 @@ sealed partial class LensWindow {
    ShowWing(2);
    hint.Visibility=Visibility.Collapsed;
    SaveSettingsPreview(file,"-AlignedRing",new Rect(FrameX+W/2-280,FrameY+H/2-280,560,560));
-   SetMore(false);Check(parkedWings.Count==3&&activeWing<4&&wingStrip.Arc.Center==LayoutCenter,"hiding more shortcuts reshapes the remaining four sectors");
+   Check(parkedWings.Count==7&&RevealedCount==8,"all eight sectors remain available");
   }finally{
    RemoveWing();
    for(int i=0;i<originals.Count;i++){Links(i).Clear();Links(i).AddRange(originals[i]);}

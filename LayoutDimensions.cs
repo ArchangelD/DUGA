@@ -78,7 +78,7 @@ sealed partial class LensWindow {
  void SelectDimension(int i){
   if(i>=layoutSize.Length){
    
-   Array.Copy(GeometryDefaults,layoutSize,layoutSize.Length);ApplyLayoutDimensions();RefitSizeBranch();ReflowParkedSettings();SaveSettings();
+   Array.Copy(GeometryDefaults,layoutSize,layoutSize.Length);ApplyLayoutDimensions();RefitSizeBranch();ReflowParkedSettings();RefitOpenedSettings(false);SaveSettings();
    sizeSelection=-1;RefreshCascade();
   }else sizeSelection=sizeSelection==i?-1:i;
   UpdateSizeSlider();QueueMask();
@@ -86,7 +86,7 @@ sealed partial class LensWindow {
  void CommitDimension(int value){
   if(!ValidSize(sizeSelection,value)||value==layoutSize[sizeSelection])return;
   if(sizeSelection==3)sharedRayLength=true;
-  layoutSize[sizeSelection]=value;ApplyLayoutDimensions();RefitSizeBranch();ReflowParkedSettings();RefreshCascade();sizeSlider.ToolTip=GeometryNames[sizeSelection]+": "+GetDimension(sizeSelection);QueueMask();
+  layoutSize[sizeSelection]=value;ApplyLayoutDimensions();RefitSizeBranch();ReflowParkedSettings();RefitOpenedSettings(false);RefreshCascade();sizeSlider.ToolTip=GeometryNames[sizeSelection]+": "+GetDimension(sizeSelection);QueueMask();
   if(!testMode){sizeSaveTimer.Stop();sizeSaveTimer.Start();}
  }
  static void SizeButton(Button button,Point point,double size){
@@ -98,20 +98,21 @@ sealed partial class LensWindow {
   new Vector(-1,0), new Vector(1/Math.Sqrt(2),-1/Math.Sqrt(2)),
   new Vector(1,0), new Vector(-1/Math.Sqrt(2),1/Math.Sqrt(2))};
  PathGeometry LauncherLine(int i,double radius,double halfButton,out Point dot){
-  var ray=standardCenters[i]-LayoutCenter;ray.Normalize();
+  int slot=SettingsRootSlot(i);
+  var ray=standardCenters[slot]-LayoutCenter;ray.Normalize();
   var junction=LayoutCenter+ray*radius;
   dot=centers[i]-ray*(halfButton+3);
   var path=new StreamGeometry();
   using(var pen=path.Open()){
-   if(i<4){
-    pen.BeginFigure(LayoutCenter+MainArcStarts[i]*radius,false,false);
+   if(slot<4){
+    pen.BeginFigure(LayoutCenter+MainArcStarts[slot]*radius,false,false);
     pen.ArcTo(junction,new Size(radius,radius),0,false,SweepDirection.Clockwise,true,false);
     pen.LineTo(dot,true,false);
    }else{
     // Begin precisely on the circle. The outward control points cannot dip back inside.
     pen.BeginFigure(junction,false,false);
     var run=dot-junction;var normal=new Vector(-ray.Y,ray.X);
-    double bend=(i==4||i==6?1:-1)*Math.Min(2.4,run.Length/10);
+    double bend=(slot==4||slot==6?1:-1)*Math.Min(2.4,run.Length/10);
     pen.BezierTo(junction+run*.33+normal*bend,junction+run*.67+normal*bend,dot,true,false);
    }
   }
@@ -124,23 +125,14 @@ sealed partial class LensWindow {
   SizeButton(settingDisk,LayoutCenter,orbDiameter+42);
   var previousAnchor=centers[7];
   int reach=layoutSize[3];
-  double size=layoutSize[1];
-  double radius=Math.Max(MainArcRadius+layoutSize[2]-67,(settingMode?settingDisk.Width:orb.Width)/2+7);
-  bool custom=Math.Abs(radius-MainArcRadius)>.001||size!=40||reach!=14;
+  var area=CascadeBounds();double size,radius;EffectiveRootGeometry(area,out size,out radius);
   double downward=Math.Max(0,orb.Width-54)/2;
-  Canvas.SetTop(addQuick,162+downward);Canvas.SetTop(moreQuick,162+downward);
+  Canvas.SetTop(addQuick,162+downward);
   Canvas.SetTop(backQuick,189+(settingDisk.Width-96)/2);
   // A 45-degree step leaves enough room even when button size is large and rays are short.
   double minDistance=(size+8)/(2*Math.Sin(Math.PI/8));
   for(int i=0;i<items.Length;i++){
-   var p=standardCenters[i];
-   var ray=p-LayoutCenter;ray.Normalize();
-   if(custom){
-    double distance=(p-LayoutCenter).Length+(radius-MainArcRadius)+(reach-14)+(size-40)/2;
-    double edgeX=(FrameX+W/2-Math.Max(size/2,settingMode?63:0)-6)/Math.Max(.001,Math.Abs(ray.X));
-    double edgeY=(FrameY+H/2-size/2-(settingMode?24:6))/Math.Max(.001,Math.Abs(ray.Y));
-    p=LayoutCenter+ray*Math.Min(Math.Max(distance,minDistance),Math.Min(edgeX,edgeY));
-   }
+   var p=AdaptiveRootPoint(i,radius,size,settingMode?settingsEdgeFactor:launcherEdgeFactor,area);
    centers[i]=p;SizeButton(items[i],p,size);
    if(i<settingCaptions.Length&&settingCaptions[i]!=null){Canvas.SetLeft(settingCaptions[i],p.X-63);Canvas.SetTop(settingCaptions[i],p.Y+(i==0?-Math.Max(40,size/2+20):size/2+2));}
    var art=(Image)((Grid)items[i].Content).Children[2];
@@ -178,7 +170,31 @@ sealed partial class LensWindow {
    TranslateSizeVisual(n.Tip,delta);TranslateSizeVisual(n.Stem.Path,delta);
   }
  }
+ void TestLiveArcGap(){
+  var saved=(int[])layoutSize.Clone();var oldParallel=parallelArcs;
+  try{
+   Collapse();edgeTestArea=new Rect(-1000,-1000,2200,2200);parallelArcs=false;
+   layoutSize[0]=SizeFromPercent(0,14);layoutSize[1]=SizeFromPercent(1,6);layoutSize[2]=SizeFromPercent(2,7);layoutSize[3]=SizeFromPercent(3,38);
+   SwitchSettings(true);items[7].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+   ClickCascade(SettingPage.Geometry,4);
+   sizeSlider.Value=1;
+   var near=cascade[0];var origin=centers[7];var axis=near.Axis;
+   var a=((PathGeometry)near.Rails[0].Path.Data).Figures[0].StartPoint;
+   sizeSlider.Value=100;
+   var far=cascade[0];var b=((PathGeometry)far.Rails[0].Path.Data).Figures[0].StartPoint;
+   Check(Vector.Multiply(b-a,axis)>55&&(centers[7]-origin).Length<.01&&(far.Axis-axis).Length<.001,"real gap slider moves the visible settings rail outward without moving its parent");
+   AssertExteriorOnly(far);AssertVisibleGroupsClear();
+   sizeSlider.Value=50;
+   Check(Math.Abs((cascade[0].Hub-origin).Length-BranchOffset)<.01,"50 percent resets the original branch offset");
+   sizeSlider.Value=100;GoToSettingsPage(SettingPage.View);
+   ClickCascade(SettingPage.View,4);
+   Check(Vector.Multiply(cascade[1].Hub-BranchParentForGapTest(cascade[0]),cascade[1].Axis)>=BranchOffset,"deep setting layer follows gap");
+   AssertVisibleGroupsClear();
+   }finally{SwitchSettings(false);Collapse();edgeTestArea=null;parallelArcs=oldParallel;Array.Copy(saved,layoutSize,saved.Length);ApplyLayoutDimensions();RefreshPage();}
+ }
+ Point BranchParentForGapTest(SettingLayer layer){return layer.Nodes[4].Center;}
  void TestLayoutDimensions(){
+  TestLiveArcGap();
   layoutSize[0]=100;layoutSize[1]=150;layoutSize[2]=180;layoutSize[3]=150;ApplyLayoutDimensions();
   for(int i=0;i<centers.Length;i++)for(int j=0;j<i;j++)
    Check((centers[i]-centers[j]).Length>items[i].Width+20,"all eight maximum-size shortcuts have room at the new upper spread");

@@ -33,6 +33,13 @@ static class Entry {
     if(args.Length!=2) { Environment.ExitCode=2; return; }
     L10n.Russian=args[0]=="--self-test";new LensWindow(true).SelfTest(args[1]); return;
    }
+   if(args.Length==2&&args[0]=="--contour-test"){new LensWindow(true).TestContour(args[1]);return;}
+   if(args.Length==2&&args[0]=="--live-reflections"){new LensWindow(true).LiveLightTest(args[1],true);return;}
+   if(args.Length==2&&args[0]=="--branch-axis"){new LensWindow(true).BranchAxisTest(args[1]);return;}
+   if(args.Length==2&&args[0]=="--focus-test"){new LensWindow(true).TestSoftAndFocus(args[1]);return;}
+   if(args.Length==2&&args[0]=="--idle-live-test"){new LensWindow(true).LiveIdleTest(args[1]);return;}
+   if(args.Length==2&&args[0]=="--wallpaper-source-test"){WallpaperLight.VerifyWindowsSource(args[1]);return;}
+   if((args.Length>=3&&args.Length<=5)&&args[0]=="--wallpaper-preview"){new LensWindow(true).ExportWallpaperPreview(args[1],args[2],args.Length>=4?int.Parse(args[3]):0,args.Length==5&&args[4]=="soft");return;}
    if(args.Length==2&&args[0]=="--locale-test"){new LensWindow(true).TestLanguage(args[1]); return;}
    if(args.Length==2&&args[0]=="--export-icon"){
     new LensWindow(true).ExportAppIcon(args[1]); return;
@@ -44,10 +51,10 @@ static class Entry {
      MessageBox.Show(L10n.T("DUGA уже запущена. Если переходишь на новую версию, сначала закрой старую.","DUGA is already running. Exit the old version before opening a new one."),L10n.T("FrostLine — Линза","DUGA"));
      return;
     }
-    app.Run(new LensWindow(false));
+    LensWindow.StartFleet(app);app.Run();
    }
   } catch(Exception e) {
-   if(args.Length>1 && (args[0]=="--self-test"||args[0]=="--self-test-en"||args[0]=="--export-icon"||args[0]=="--locale-test")) { File.WriteAllText(args[1]+".error.txt",e.ToString()); Environment.ExitCode=1; }
+   if(args.Length>1 && (args[0]=="--self-test"||args[0]=="--self-test-en"||args[0]=="--export-icon"||args[0]=="--wallpaper-preview"||args[0]=="--contour-test"||args[0]=="--live-reflections"||args[0]=="--branch-axis"||args[0]=="--focus-test"||args[0]=="--idle-live-test"||args[0]=="--locale-test")) { File.WriteAllText(args[1]+".error.txt",e.ToString()); Environment.ExitCode=1; }
    else MessageBox.Show(L10n.T("Не удалось запустить DUGA:\n","Could not start DUGA:\n")+e.Message,L10n.T("FrostLine — Линза","DUGA"));
   }
  }
@@ -57,7 +64,8 @@ sealed partial class LensWindow : Window {
  readonly Canvas canvas=new Canvas{Width=W,Height=H,ClipToBounds=false};
  readonly Stopwatch pointerClock=Stopwatch.StartNew();
  long outsideSince=-1;
- bool menuOpen;
+ bool menuState;
+ bool menuOpen{get{return menuState;}set{if(menuState!=value){menuState=value;IdleState(true);}}}
  readonly DispatcherTimer closeTimer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(60)};
  readonly Button orb;
  readonly Button[] items=new Button[8];
@@ -75,8 +83,7 @@ sealed partial class LensWindow : Window {
  readonly Stopwatch motionClock=new Stopwatch();
  bool motionRunning;
  double phase,motionFrom,motionTo,motionDuration, extraPhase,extraFrom,extraTo;
- bool moreOpen;
- Button addQuick,moreQuick;
+ Button addQuick;
  int ncResult,transitionResult,backdropResult;
  readonly List<string> labels=new List<string>{L10n.T("Проводник","File Explorer"),L10n.T("Браузер","Browser"),L10n.T("Музыка","Music"),L10n.T("Блокнот","Notepad"),L10n.T("Настройки","Settings")};
  double glassOpacity=.90;
@@ -95,7 +102,7 @@ sealed partial class LensWindow : Window {
  readonly Border hint=new Border{Visibility=Visibility.Collapsed,CornerRadius=new CornerRadius(7),BorderThickness=new Thickness(1),BorderBrush=BrushFrom("#65564A"),Background=BrushFrom("#F414181F"),Padding=new Thickness(9,4,9,4),IsHitTestVisible=false};
  readonly TextBlock hintText=new TextBlock{Foreground=BrushFrom("#F1E8DA"),FontSize=12};
  readonly bool testMode;
- readonly string config=System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"FrostLineGraphite","settings-v248.xml");
+ readonly string config;
  bool open,pinned,dragging,suppressHover;
  Point down;
  static SolidColorBrush BrushFrom(string s){return new SolidColorBrush((Color)ColorConverter.ConvertFromString(s));}
@@ -104,8 +111,24 @@ sealed partial class LensWindow : Window {
   var g=new RadialGradientBrush((Color)ColorConverter.ConvertFromString(a),(Color)ColorConverter.ConvertFromString(b));
   g.GradientOrigin=new Point(x,y);g.Center=new Point(x,y);g.RadiusX=.84;g.RadiusY=.84;return g;
  }
- public LensWindow(bool testing) {
-  testMode=testing; Title="DUGA 2.48";Width=FullW;Height=FullH;WindowStyle=WindowStyle.None;
+ bool orbDpiQueued;
+ void QueueOrbDpiRefresh(DpiScale oldScale,DpiScale newScale){
+  if(oldScale.DpiScaleX==newScale.DpiScaleX&&oldScale.DpiScaleY==newScale.DpiScaleY)return;
+  if(orbDpiQueued||Dispatcher.HasShutdownStarted)return;
+  orbDpiQueued=true;
+  Dispatcher.BeginInvoke(DispatcherPriority.Loaded,new Action(()=>{
+   orbDpiQueued=false;
+   // Read the final Visual DPI, once per disk; UpdateOrbSample's cache key
+   // includes physical size/density and preserves live and liquid layers.
+   if(orb!=null)UpdateOrbSample((Grid)orb.Content);
+   if(settingDisk!=null)UpdateOrbSample((Grid)settingDisk.Content);
+   RefreshVisibleIconResolution();
+  }));
+ }
+ public LensWindow(bool testing):this(testing,null,FleetRoot){}
+ LensWindow(bool testing,WidgetSlot slot,string profileRoot) {
+  widgetSlot=slot;config=ProfilePath(profileRoot,slot==null?"main":slot.Id);
+  testMode=testing; Title="DUGA 2.74";Width=FullW;Height=FullH;WindowStyle=WindowStyle.None;
   ResizeMode=ResizeMode.NoResize;AllowsTransparency=true;Background=Brushes.Transparent;ShowInTaskbar=false;ShowActivated=false;UseLayoutRounding=true;
   Canvas.SetLeft(canvas,FrameX);Canvas.SetTop(canvas,FrameY);frame.Children.Add(canvas);Content=frame;FontFamily=new FontFamily("Segoe UI"); WindowStartupLocation=WindowStartupLocation.Manual;
   var wa=SystemParameters.WorkArea;Left=Math.Max(wa.Left,wa.Right-(W+2*MarginSpace)-36)-ExtraX;Top=Math.Max(wa.Top,wa.Bottom-(H+2*MarginSpace)-30)-ExtraY;
@@ -126,36 +149,40 @@ sealed partial class LensWindow : Window {
    UpdateIcon(idx);HookShortcutDrag(b,()=>new MoveRef(page*8+idx));
    b.PreviewKeyDown+=(s,e)=>{int step=Step(e.Key);if(step!=0){if(VisibleCount>0)items[(idx+step+RevealedCount)%RevealedCount].Focus();e.Handled=true;}};
   }
+  // WPF can route same-scale notifications from visuals as an icon tree is
+  // attached. Never treat those events as a change of the orb's material.
+  DpiChanged+=(s,e)=>QueueOrbDpiRefresh(e.OldDpi,e.NewDpi);
   orb=RoundButton(2*R,true,"M10 10 L14 10 14 14 10 14 Z M6 12 L7 12 M17 12 L18 12 M12 6 L12 7 M12 17 L12 18");
   System.Windows.Automation.AutomationProperties.SetName(orb,L10n.T("Линза. Раскрыть ярлыки","DUGA orb. Show shortcuts"));
   Place(orb,Ox,Oy,2*R,2*R);
-  orb.MouseEnter+=(s,e)=>{outsideSince=-1;if(!parallelArcs)RemoveWing();if(RevealOnHover)SetOpen(true);};
+  orb.MouseEnter+=(s,e)=>{if(!PermitHoverAfterIdle())return;outsideSince=-1;if(!parallelArcs)RemoveWing();if(RevealOnHover)SetOpen(true);};
   orb.MouseLeave+=(s,e)=>{suppressHover=false;Schedule();};
   orb.Click+=(s,e)=>RevealOrbClicked();
   orb.MouseRightButtonUp+=(s,e)=>{e.Handled=true;SwitchSettings(true);};
   HookSphereDrag(orb);
   orb.PreviewKeyDown+=(s,e)=>{int step=Step(e.Key);if(step==0)return;pinned=true;closeTimer.Stop();SetOpen(true);items[step>0?0:RevealedCount-1].Focus();e.Handled=true;};
    hint.MaxWidth=240;hintText.TextTrimming=TextTrimming.CharacterEllipsis;
-  addQuick=Quick("＋",L10n.T("Добавить ярлык","Add shortcut"),101,162,28);
-  moreQuick=Quick(L10n.T("Ещё","More"),L10n.T("Показать дополнительные ярлыки","Show more shortcuts"),133,162,38);
+  addQuick=Quick("＋",L10n.T("Добавить ярлык","Add shortcut"),118,162,28);
   var pick=new ContextMenu();HookPopupDismiss(pick);
   var fileItem=new MenuItem{Header=L10n.T("Файл или программа…","File or app…")};fileItem.Click+=(s,e)=>AddSlot(false);pick.Items.Add(fileItem);
   var folderItem=new MenuItem{Header=L10n.T("Папка…","Folder…")};folderItem.Click+=(s,e)=>AddSlot(true);pick.Items.Add(folderItem);var group=new MenuItem{Header=VirtualTitle+"…"};group.Click+=(s,e)=>EditVirtualShortcut();pick.Items.Add(group);
   var organizer=new MenuItem{Header=L10n.T("Управление ярлыками…","Manage shortcuts…")};organizer.Click+=(s,e)=>Dispatcher.BeginInvoke(new Action(()=>OpenShortcutOrganizer(false)));pick.Items.Add(organizer);
-  pick.Opened+=(s,e)=>{menuOpen=true;fileItem.Header=L10n.T("Файл или программа…","File or app…");folderItem.Header=L10n.T("Папка…","Folder…");group.Header=VirtualTitle+"…";organizer.Header=L10n.T("Управление ярлыками…","Manage shortcuts…");};pick.Closed+=(s,e)=>{menuOpen=false;outsideSince=-1;Schedule();};
+  var previous=new MenuItem{Header=L10n.T("Предыдущая страница","Previous page")};previous.Click+=(s,e)=>ChangePage(-1);pick.Items.Add(previous);
+  var next=new MenuItem{Header=L10n.T("Следующая страница","Next page")};next.Click+=(s,e)=>ChangePage(1);pick.Items.Add(next);
+  pick.Opened+=(s,e)=>{previous.Header=L10n.T("Предыдущая страница","Previous page");next.Header=L10n.T("Следующая страница","Next page");previous.Visibility=next.Visibility=Pages>1?Visibility.Visible:Visibility.Collapsed;menuOpen=true;fileItem.Header=L10n.T("Файл или программа…","File or app…");folderItem.Header=L10n.T("Папка…","Folder…");group.Header=VirtualTitle+"…";organizer.Header=L10n.T("Управление ярлыками…","Manage shortcuts…");};pick.Closed+=(s,e)=>{menuOpen=false;outsideSince=-1;Schedule();};
   addQuick.ContextMenu=pick;addQuick.Click+=(s,e)=>{pick.PlacementTarget=addQuick;pick.IsOpen=true;};
-  moreQuick.Click+=(s,e)=>SetMore(!moreOpen);
   CreateFavoritesBar();InitSettingsUI();InitSizeControls();ApplyLayoutDimensions();
   PreviewMouseWheel+=OnLauncherWheel;InstallWingDrag();
 
   hint.Child=hintText;Canvas.SetLeft(hint,70);Canvas.SetTop(hint,95);canvas.Children.Add(hint);
   closeTimer.Tick+=(s,e)=>CheckPointer();
-  if(!testing){HookFocusHazeInteraction();InitFocusBackdrop();HookLauncherFocus();}
+  AttachIdle();if(!testing){HookWallpaperLight();HookFocusHazeInteraction();InitFocusBackdrop();HookLauncherFocus();}
   PreviewKeyDown+=(s,e)=>{if(exiting){e.Handled=true;return;}if(e.Key==Key.Escape){if(settingMode)SettingsBack();else if(CommandsOpen)CloseShortcutCommands();else if(closeCue.Visibility==Visibility.Visible)HideCloseCue();else Collapse();if(!settingMode)orb.Focus();e.Handled=true;}else if(!settingMode&&open&&Pages>1&&(e.Key==Key.PageUp||e.Key==Key.PageDown)){ChangePage(e.Key==Key.PageDown?1:-1);e.Handled=true;}};
-  PreviewKeyDown+=OnShortcutUndoKey;Loaded+=(s,e)=>{ConfigurePassiveWindow(new System.Windows.Interop.WindowInteropHelper(this).Handle);FitNativeCanvas(new System.Windows.Interop.WindowInteropHelper(this).Handle);ApplyNativeMask();if(!testMode){SyncRevealHotkey();CreateTray(true);}};
-  Closed+=(s,e)=>{EndWingDrag();CloseFocusBackdrop();sizeSaveTimer.Stop();ReleaseRevealHotkey();StopPopupInput();DisposeTray();hazeTimer.Stop();closeTimer.Stop();StopMotion();StopCascadeMotion();ClearCascadeFolds();StopSphereMorph();StopExitMotion();SaveSettings();};
+  PreviewKeyDown+=OnShortcutUndoKey;Loaded+=(s,e)=>{ConfigurePassiveWindow(new System.Windows.Interop.WindowInteropHelper(this).Handle);FitNativeCanvas(new System.Windows.Interop.WindowInteropHelper(this).Handle);ApplyNativeMask();if(!testMode&&!ManagedWidget){SyncRevealHotkey();CreateTray(true);}};
+  Closing+=(s,e)=>{if(ManagedWidget&&!fleetClosing&&!widgetRemoving){e.Cancel=true;MarkWidgetHidden();FinishHideToTray();}};
+  Closed+=(s,e)=>{StopShortcutMicroMotion();EndWingDrag();CloseFocusBackdrop();sizeSaveTimer.Stop();ReleaseRevealHotkey();StopPopupInput();DisposeTray();hazeTimer.Stop();closeTimer.Stop();StopMotion();StopCascadeMotion();ClearCascadeFolds();StopSphereMorph();StopExitMotion();SaveSettings();};
  }
- int RevealedCount {get{return settingMode||moreOpen?VisibleCount:Math.Min(4,VisibleCount);}}
+ int RevealedCount {get{return VisibleCount;}}
  [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
  static extern int DwmSetWindowAttribute(IntPtr hwnd,int attribute,ref int value,int size);
  void ConfigureTransparentWindow(){
@@ -188,17 +215,23 @@ sealed partial class LensWindow : Window {
  static int Step(Key k){return k==Key.Right||k==Key.Down?1:k==Key.Left||k==Key.Up?-1:0;}
  void Place(FrameworkElement el,double x,double y,double w,double h){el.Width=w;el.Height=h;Canvas.SetLeft(el,x);Canvas.SetTop(el,y);canvas.Children.Add(el);}
  Button RoundButton(double size,bool isOrb,string icon,bool showRim=true) {
-  var root=new Grid{Width=size,Height=size};
+  var root=!isOrb&&showRim?(Grid)new IconPlateGrid{Width=size,Height=size}:new Grid{Width=size,Height=size};
   Brush edge=isOrb?(Brush)BrushFrom("#0A0A0C"):Linear("#19434447","#293A3C41");
   var body=new Ellipse{Fill=!showRim?Brushes.Transparent:isOrb?(Brush)BrushFrom("#09090B"):BrushFrom("#241D1E21"),
    Stroke=showRim?edge:Brushes.Transparent,StrokeThickness=showRim?(isOrb?1.2:.7):0};
   root.Children.Add(body);
+  if(root is IconPlateGrid){body.Opacity=0;RenderOptions.SetBitmapScalingMode(root,BitmapScalingMode.HighQuality);}
   if(isOrb){
    root.Children.Add(new Ellipse{Margin=new Thickness(1.7),Fill=BrushFrom("#141417"),Stroke=Linear("#535358","#121214"),StrokeThickness=.75,IsHitTestVisible=false});
    root.Children.Add(new Ellipse{Margin=new Thickness(3.1),Fill=Material(orbTint),IsHitTestVisible=false});
    root.Children.Add(new Ellipse{Margin=new Thickness(3.2),Fill=Shade(.50,.015,.52,"#858B8B97",0.0,"#427A7B84",.19,"#1265666D",.42,"#0065666D",.67),IsHitTestVisible=false});
    var focus=new Ellipse{Width=2.2,Height=2.2,Fill=BrushFrom("#AAAAB1"),HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center,Visibility=Visibility.Hidden,IsHitTestVisible=false};
-   root.Children.Add(focus);ApplyOrbSurface(root,orbTint);
+   var surface=new Image{Stretch=Stretch.Fill,IsHitTestVisible=false};
+   RenderOptions.SetBitmapScalingMode(surface,BitmapScalingMode.HighQuality);
+   root.Children.Add(surface);root.Children.Add(new LightLayer(surface));root.Children.Add(focus);
+   root.SizeChanged+=(s,e)=>UpdateOrbSample(root);
+   root.Loaded+=(s,e)=>UpdateOrbSample(root);
+   ApplyOrbSurface(root,orbTint);
   }
   var glyph=new System.Windows.Shapes.Path{Data=Geometry.Parse(icon),Stretch=Stretch.Uniform,Stroke=BrushFrom("#CBD3E2"),StrokeThickness=1.4,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,Width=16,Height=16,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center,IsHitTestVisible=false};
   if(!isOrb){
@@ -212,7 +245,9 @@ sealed partial class LensWindow : Window {
   bt.Template=new ControlTemplate(typeof(Button)){VisualTree=cp};
   Action accent=()=>{bool hi=bt.IsMouseOver||bt.IsKeyboardFocused;if(isOrb)root.Children[root.Children.Count-1].Visibility=bt.IsKeyboardFocused?Visibility.Visible:Visibility.Hidden;if(showRim&&!isOrb)body.Stroke=hi?(Brush)BrushFrom("#8A8B92"):edge;if(!isOrb&&showRim)PaintGlyph(bt);else glyph.Stroke=BrushFrom(hi?"#F2FAFF":"#CBD3E2");};
   bt.MouseEnter+=(s,e)=>accent();bt.MouseLeave+=(s,e)=>accent();bt.GotKeyboardFocus+=(s,e)=>accent();bt.LostKeyboardFocus+=(s,e)=>accent();
-  if(!isOrb&&showRim)PaintGlyph(bt);
+  // Both launcher and settings icons use this factory. The central sphere
+  // and its close button intentionally keep their own interaction.
+  if(!isOrb&&showRim){PaintGlyph(bt);HookShortcutHover(bt);}
   return bt;
  }
  static RadialGradientBrush Shade(double x,double y,double radius,params object[] stops){
@@ -275,8 +310,9 @@ sealed partial class LensWindow : Window {
    // Hide launcher links during its drag, but leave the selected settings page intact.
    sphere.ReleaseMouseCapture();
    if(sphere==orb)Collapse();
-   try{DragMove();}catch(InvalidOperationException){}
-   SaveSettings();
+   idleMoveLoop=true;try{DragMove();}catch(InvalidOperationException){}finally{idleMoveLoop=false;IdleState(true);}
+   if(settingMode)RefitOpenedSettings(true);
+   CaptureWidgetPlacement();SaveSettings();
   };
  }
  void Collapse(){EndWingDrag();CloseShortcutCommands(false);pinned=false;suppressHover=orb.IsMouseOver;closeTimer.Stop();SetOpen(false);}
@@ -304,8 +340,9 @@ sealed partial class LensWindow : Window {
  static double RevealDistance(double clock){return Ease(Clamp(clock/TrailDuration));}
  static double RevealIcon(double clock){return Clamp((clock-TrailDuration)/IconFadeDuration);}
  static double RevealTip(double lit){return lit<=0?0:.60+.40*Math.Sin(Math.PI*lit);}
- void RenderMotion(double value,double secondary=0){
-  phase=value;extraPhase=secondary;UpdateSphereVisibility();
+ void RenderMotion(double value,double secondary=-1){
+  if(secondary<0)secondary=value;
+  ResetRootCustomMotion();phase=value;extraPhase=secondary;UpdateSphereVisibility();
   for(int i=0;i<items.Length;i++){
    var b=items[i];bool present=i<VisibleCount;
    double clock=(i<4||settingMode?value:secondary)*RevealDuration-(settingMode?Math.Min(i,3):i%4)*IconStagger;
@@ -319,7 +356,7 @@ sealed partial class LensWindow : Window {
    b.Visibility=present&&(enabled||lit>0)?Visibility.Visible:Visibility.Collapsed;
    b.IsHitTestVisible=enabled&&lit>.70;
    b.IsTabStop=enabled;
-   if(i<SettingCount&&settingCaptions[i]!=null){settingCaptions[i].Visibility=settingMode&&enabled&&lit>.01?Visibility.Visible:Visibility.Collapsed;settingCaptions[i].Opacity=lit;}
+   if(i<SettingCount&&settingCaptions[i]!=null){settingCaptions[i].Visibility=settingMode&&enabled&&lit>.01&&!hiddenSettingsLabels.Contains(settingCaptions[i])?Visibility.Visible:Visibility.Collapsed;settingCaptions[i].Opacity=lit;}
   }
  }
  void StopMotion(){
@@ -329,26 +366,25 @@ sealed partial class LensWindow : Window {
  void OnRenderMotion(object sender,EventArgs args){
   var t=Clamp(motionClock.Elapsed.TotalMilliseconds/motionDuration);
   RenderMotion(motionFrom+(motionTo-motionFrom)*t,extraFrom+(extraTo-extraFrom)*t);
+  if(UseCustomWingMotion&&(motionTo>motionFrom||extraTo>extraFrom)){RenderRootCustomOpening(motionStyle,phase,extraPhase);QueueMask();}
   if(t>=1){StopMotion();QueueMask();}
  }
  void SetOpen(bool on) {
-  if(open==on)return;open=on;outsideSince=-1;if(on)focusBackdropSuppressed=false;
-  if(!on){CloseShortcutCommands(false);closeTimer.Stop();hint.Visibility=Visibility.Collapsed;RemoveWing();}else{FitOversizeLauncher();Schedule();}
-  if(!on)moreOpen=false;
+  if(open==on){if(on)IdleState(true);return;}open=on;IdleState(true);outsideSince=-1;if(on)focusBackdropSuppressed=false;
+  if(!on){ClearRootProtection();CloseShortcutCommands(false);closeTimer.Stop();hint.Visibility=Visibility.Collapsed;RemoveWing();}else{FitOversizeLauncher();Schedule();}
   UpdateBadge();BeginMotion();SyncFocusBackdrop();
  }
- void SetMore(bool on){
-  if(!open||VisibleCount<=4||on==moreOpen)return;
-  moreOpen=on;if(on)FitOversizeLauncher();else if(parallelArcs&&(activeWing>=4||System.Linq.Enumerable.Any(parkedWings.Keys,i=>i>=4)))ReflowVisibleRing(activeWing);else if(!parallelArcs&&activeWing>=4)RemoveWing();UpdateBadge();BeginMotion();
- }
+
  void BeginMotion(){
-  var target=open?1.0:0.0;var aux=open&&moreOpen?1.0:0.0;
+  StopShortcutMicroMotion();
+  var target=open?1.0:0.0;var aux=target;
   StopMotion();
   var diff=Math.Max(Math.Abs(phase-target),Math.Abs(extraPhase-aux));
-  if(testMode||!SystemParameters.ClientAreaAnimation||diff<.001){RenderMotion(target,aux);QueueMask();return;}
+  if((testMode&&!idleNativeTest)||!SystemParameters.ClientAreaAnimation||diff<.001){RenderMotion(target,aux);QueueMask();return;}
   motionFrom=phase;motionTo=target;extraFrom=extraPhase;extraTo=aux;
   motionDuration=Math.Max(35,(open?RevealDuration:200)*diff);
   RenderMotion(phase,extraPhase);
+  if(UseCustomWingMotion&&(motionTo>motionFrom||extraTo>extraFrom))RenderRootCustomOpening(motionStyle,phase,extraPhase);
   motionClock.Restart();motionRunning=true;CompositionTarget.Rendering+=OnRenderMotion;QueueMask();
  }
  void Launch(int idx){
@@ -367,7 +403,8 @@ sealed partial class LensWindow : Window {
   catch(Exception e){GraphiteTheme.Notice(this,L10n.T("Не удалось открыть «","Could not open “")+label+L10n.T("»","”"),e.Message);}
  }
  static OpenFileDialog ChooseFile(){return new OpenFileDialog{Title=L10n.T("Выбрать ярлык","Choose a shortcut"),Filter=L10n.T("Программы и ярлыки|*.exe;*.lnk|Любой файл|*.*","Apps and shortcuts|*.exe;*.lnk|All files|*.*"),CheckFileExists=true};}
- void AddSlot(bool folder){
+ void AddSlot(bool folder){bool prior=menuOpen;menuOpen=true;try{PickNewSlot(folder);}finally{menuOpen=prior;}}
+ void PickNewSlot(bool folder){
   if(labels.Count>=64){GraphiteTheme.Notice(this,L10n.T("Лимит ярлыков","Shortcut limit"),L10n.T("Можно добавить до 64 ярлыков.","You can add up to 64 shortcuts."));return;}
   string path;
   if(folder){using(var dlg=new System.Windows.Forms.FolderBrowserDialog{Description=L10n.T("Выбери папку для ярлыка","Choose a folder for the shortcut"),ShowNewFolderButton=false}){if(dlg.ShowDialog()!=System.Windows.Forms.DialogResult.OK)return;path=dlg.SelectedPath;}}
@@ -376,7 +413,7 @@ sealed partial class LensWindow : Window {
  }
  void AppendRootShortcut(string path,string name){
   if(settingMode)SwitchSettings(false);
-  RememberShortcutEdit();targets.Add(path);labels.Add(name);page=(labels.Count-1)/8;RefreshPage();pinned=true;closeTimer.Stop();SetOpen(true);SetMore(labels.Count-page*8>4);SaveSettings();
+  RememberShortcutEdit();targets.Add(path);labels.Add(name);page=(labels.Count-1)/8;RefreshPage();pinned=true;closeTimer.Stop();SetOpen(true);SaveSettings();
  }
  void UpdateIcon(int i){
   int slot=page*8+i;var b=items[i];var grid=(Grid)b.Content;
@@ -390,7 +427,7 @@ sealed partial class LensWindow : Window {
   var grid=(Grid)button.Content;
   var art=(Image)grid.Children[grid.Children.Count-1];var fallback=grid.Children[grid.Children.Count-2];
   int virtualIcon=VirtualIconIndex(target);
-  ImageSource source=virtualIcon>=0?null:PickIconArt(target);
+  ImageSource source=SelectIconArt(art,virtualIcon>=0?null:target,iconLook);
   var vector=(System.Windows.Shapes.Path)fallback;
   if(source==null&&target!=null)vector.Data=Geometry.Parse(virtualIcon>=0?VirtualIcons[virtualIcon]:FallbackGlyph(target));
   vector.Tag=virtualIcon>=0;
@@ -401,24 +438,24 @@ sealed partial class LensWindow : Window {
   PaintGlyph(button);
  }
  void RefreshPage(){
+  StopShortcutMicroMotion();
   CloseShortcutCommands(false);
   RemoveWing();
   for(int i=0;i<items.Length;i++){System.Windows.Automation.AutomationProperties.SetName(items[i],settingMode?SlotLabel(i):RootDisplayName(page*8+i));UpdateIcon(i);}
-  if(VisibleCount<=4)moreOpen=false;
-  StopMotion();RenderMotion(open?1:0,open&&moreOpen?1:0);hint.Visibility=Visibility.Collapsed;UpdateBadge();QueueMask();
+  StopMotion();RenderMotion(open?1:0,open?1:0);hint.Visibility=Visibility.Collapsed;UpdateBadge();QueueMask();
  }
  void ChangePage(int delta){page=(page+delta+Pages)%Pages;RefreshPage();}
  void UpdateBadge(){
   if(backQuick!=null)backQuick.Visibility=open&&settingMode?Visibility.Visible:Visibility.Collapsed;
-  if(addQuick!=null)addQuick.Visibility=open&&!settingMode?Visibility.Visible:Visibility.Collapsed;
+  if(addQuick!=null){addQuick.Visibility=open&&!settingMode?Visibility.Visible:Visibility.Collapsed;addQuick.ToolTip=Pages>1?L10n.T("Добавить ярлык · колесо: другие страницы","Add shortcut · scroll for other pages"):L10n.T("Добавить ярлык","Add shortcut");}
   RefreshFavorites();
-  if(moreQuick!=null){moreQuick.Visibility=open&&!settingMode&&VisibleCount>4?Visibility.Visible:Visibility.Collapsed;moreQuick.Content=moreOpen?L10n.T("Ещё ✓","More ✓"):L10n.T("Ещё","More");}
  }
  void ApplyOpacity(double alpha){glassOpacity=alpha;AdjustCascadeOpacity();foreach(var b in items){var visual=b.Content as UIElement;if(visual!=null)visual.Opacity=alpha;}var v=orb.Content as UIElement;if(v!=null)v.Opacity=alpha;if(settingDisk!=null){var w=settingDisk.Content as UIElement;if(w!=null)w.Opacity=alpha;}}
  void LoadSettings(Rect wa) {
+  if(widgetSlot!=null&&widgetSlot.Id!="main"&&!File.Exists(config))return;
   try {
-   var old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v247.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v246.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v245.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v244.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v243.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v242.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v241.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v240.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v239.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v238.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v237.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v236.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v235.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v234.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v233.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v232.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v231.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v230.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v229.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v228.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v227.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v226.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v225.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v224.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v223.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v222.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v221.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v220.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v219.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v218.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v217.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v216.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v215.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v214.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v213.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v212.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v211.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v210.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v29.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v28.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v27.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v26.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v25.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v24.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v23.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v22.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v21.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v20.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v19.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v18.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v17.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v16.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v15.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v14.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v13.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v12.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v11.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v10.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v9.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v8.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v7.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v6.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings.xml");if(!File.Exists(old))old=System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"FrostLineLensTest","settings-v3.xml");var root=XElement.Load(File.Exists(config)?config:old);L10n.Russian=L10n.IsRussian(root);LoadAppearance(root);double x,y,alpha;if(double.TryParse((string)root.Attribute("opacity"),NumberStyles.Float,CultureInfo.InvariantCulture,out alpha)&&alpha>=.70&&alpha<=1.0)glassOpacity=alpha;
-   if(double.TryParse((string)root.Attribute("x"),NumberStyles.Float,CultureInfo.InvariantCulture,out x) && double.TryParse((string)root.Attribute("y"),NumberStyles.Float,CultureInfo.InvariantCulture,out y) && !double.IsInfinity(x) && !double.IsInfinity(y) && x>SystemParameters.VirtualScreenLeft-W/2 && x<SystemParameters.VirtualScreenLeft+SystemParameters.VirtualScreenWidth-50 && y>SystemParameters.VirtualScreenTop-H/2 && y<SystemParameters.VirtualScreenTop+SystemParameters.VirtualScreenHeight-50){double shift=File.Exists(config)||(System.IO.Path.GetFileName(old)=="settings-v9.xml"||System.IO.Path.GetFileName(old)=="settings-v10.xml"||System.IO.Path.GetFileName(old)=="settings-v11.xml"||System.IO.Path.GetFileName(old)=="settings-v12.xml"||System.IO.Path.GetFileName(old)=="settings-v13.xml"||System.IO.Path.GetFileName(old)=="settings-v14.xml"||System.IO.Path.GetFileName(old)=="settings-v15.xml"||System.IO.Path.GetFileName(old)=="settings-v16.xml"||System.IO.Path.GetFileName(old)=="settings-v17.xml"||System.IO.Path.GetFileName(old)=="settings-v18.xml"||System.IO.Path.GetFileName(old)=="settings-v19.xml"||System.IO.Path.GetFileName(old)=="settings-v20.xml"||System.IO.Path.GetFileName(old)=="settings-v21.xml"||System.IO.Path.GetFileName(old)=="settings-v22.xml"||System.IO.Path.GetFileName(old)=="settings-v23.xml"||System.IO.Path.GetFileName(old)=="settings-v24.xml"||System.IO.Path.GetFileName(old)=="settings-v25.xml"||System.IO.Path.GetFileName(old)=="settings-v26.xml"||System.IO.Path.GetFileName(old)=="settings-v27.xml"||System.IO.Path.GetFileName(old)=="settings-v28.xml"||System.IO.Path.GetFileName(old)=="settings-v29.xml"||System.IO.Path.GetFileName(old)=="settings-v210.xml"||System.IO.Path.GetFileName(old)=="settings-v211.xml"||System.IO.Path.GetFileName(old)=="settings-v212.xml"||System.IO.Path.GetFileName(old)=="settings-v213.xml"||System.IO.Path.GetFileName(old)=="settings-v214.xml"||System.IO.Path.GetFileName(old)=="settings-v215.xml"||System.IO.Path.GetFileName(old)=="settings-v216.xml"||System.IO.Path.GetFileName(old)=="settings-v217.xml"||System.IO.Path.GetFileName(old)=="settings-v218.xml"||System.IO.Path.GetFileName(old)=="settings-v219.xml"||System.IO.Path.GetFileName(old)=="settings-v220.xml"||System.IO.Path.GetFileName(old)=="settings-v221.xml"||System.IO.Path.GetFileName(old)=="settings-v222.xml"||System.IO.Path.GetFileName(old)=="settings-v223.xml"||System.IO.Path.GetFileName(old)=="settings-v224.xml"||System.IO.Path.GetFileName(old)=="settings-v225.xml"||System.IO.Path.GetFileName(old)=="settings-v226.xml"||System.IO.Path.GetFileName(old)=="settings-v227.xml"||System.IO.Path.GetFileName(old)=="settings-v228.xml"||System.IO.Path.GetFileName(old)=="settings-v229.xml"||System.IO.Path.GetFileName(old)=="settings-v230.xml"||System.IO.Path.GetFileName(old)=="settings-v231.xml"||System.IO.Path.GetFileName(old)=="settings-v232.xml"||System.IO.Path.GetFileName(old)=="settings-v233.xml"||System.IO.Path.GetFileName(old)=="settings-v234.xml"||System.IO.Path.GetFileName(old)=="settings-v235.xml"||System.IO.Path.GetFileName(old)=="settings-v236.xml"||System.IO.Path.GetFileName(old)=="settings-v237.xml"||System.IO.Path.GetFileName(old)=="settings-v238.xml"||System.IO.Path.GetFileName(old)=="settings-v239.xml"||System.IO.Path.GetFileName(old)=="settings-v240.xml"||System.IO.Path.GetFileName(old)=="settings-v241.xml"||System.IO.Path.GetFileName(old)=="settings-v242.xml"||System.IO.Path.GetFileName(old)=="settings-v243.xml"||System.IO.Path.GetFileName(old)=="settings-v244.xml"||System.IO.Path.GetFileName(old)=="settings-v245.xml"||System.IO.Path.GetFileName(old)=="settings-v247.xml"||System.IO.Path.GetFileName(old)=="settings-v246.xml")?0:MarginSpace;
+   var old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v254.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v253.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v252.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v251.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v250.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v249.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v248.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v247.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v246.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v245.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v244.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v243.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v242.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v241.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v240.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v239.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v238.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v237.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v236.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v235.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v234.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v233.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v232.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v231.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v230.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v229.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v228.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v227.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v226.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v225.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v224.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v223.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v222.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v221.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v220.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v219.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v218.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v217.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v216.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v215.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v214.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v213.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v212.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v211.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v210.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v29.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v28.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v27.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v26.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v25.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v24.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v23.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v22.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v21.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v20.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v19.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v18.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v17.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v16.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v15.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v14.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v13.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v12.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v11.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v10.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v9.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v8.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v7.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings-v6.xml");if(!File.Exists(old))old=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(config),"settings.xml");if(!File.Exists(old))old=System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"FrostLineLensTest","settings-v3.xml");var root=XElement.Load(File.Exists(config)?config:old);if(widgetSlot==null||widgetSlot.Id=="main")L10n.Russian=L10n.IsRussian(root);LoadAppearance(root);double x,y,alpha;if(double.TryParse((string)root.Attribute("opacity"),NumberStyles.Float,CultureInfo.InvariantCulture,out alpha)&&alpha>=.70&&alpha<=1.0)glassOpacity=alpha;
+   if(double.TryParse((string)root.Attribute("x"),NumberStyles.Float,CultureInfo.InvariantCulture,out x) && double.TryParse((string)root.Attribute("y"),NumberStyles.Float,CultureInfo.InvariantCulture,out y) && !double.IsInfinity(x) && !double.IsInfinity(y) && x>SystemParameters.VirtualScreenLeft-W/2 && x<SystemParameters.VirtualScreenLeft+SystemParameters.VirtualScreenWidth-50 && y>SystemParameters.VirtualScreenTop-H/2 && y<SystemParameters.VirtualScreenTop+SystemParameters.VirtualScreenHeight-50){double shift=File.Exists(config)||(System.IO.Path.GetFileName(old)=="settings-v9.xml"||System.IO.Path.GetFileName(old)=="settings-v10.xml"||System.IO.Path.GetFileName(old)=="settings-v11.xml"||System.IO.Path.GetFileName(old)=="settings-v12.xml"||System.IO.Path.GetFileName(old)=="settings-v13.xml"||System.IO.Path.GetFileName(old)=="settings-v14.xml"||System.IO.Path.GetFileName(old)=="settings-v15.xml"||System.IO.Path.GetFileName(old)=="settings-v16.xml"||System.IO.Path.GetFileName(old)=="settings-v17.xml"||System.IO.Path.GetFileName(old)=="settings-v18.xml"||System.IO.Path.GetFileName(old)=="settings-v19.xml"||System.IO.Path.GetFileName(old)=="settings-v20.xml"||System.IO.Path.GetFileName(old)=="settings-v21.xml"||System.IO.Path.GetFileName(old)=="settings-v22.xml"||System.IO.Path.GetFileName(old)=="settings-v23.xml"||System.IO.Path.GetFileName(old)=="settings-v24.xml"||System.IO.Path.GetFileName(old)=="settings-v25.xml"||System.IO.Path.GetFileName(old)=="settings-v26.xml"||System.IO.Path.GetFileName(old)=="settings-v27.xml"||System.IO.Path.GetFileName(old)=="settings-v28.xml"||System.IO.Path.GetFileName(old)=="settings-v29.xml"||System.IO.Path.GetFileName(old)=="settings-v210.xml"||System.IO.Path.GetFileName(old)=="settings-v211.xml"||System.IO.Path.GetFileName(old)=="settings-v212.xml"||System.IO.Path.GetFileName(old)=="settings-v213.xml"||System.IO.Path.GetFileName(old)=="settings-v214.xml"||System.IO.Path.GetFileName(old)=="settings-v215.xml"||System.IO.Path.GetFileName(old)=="settings-v216.xml"||System.IO.Path.GetFileName(old)=="settings-v217.xml"||System.IO.Path.GetFileName(old)=="settings-v218.xml"||System.IO.Path.GetFileName(old)=="settings-v219.xml"||System.IO.Path.GetFileName(old)=="settings-v220.xml"||System.IO.Path.GetFileName(old)=="settings-v221.xml"||System.IO.Path.GetFileName(old)=="settings-v222.xml"||System.IO.Path.GetFileName(old)=="settings-v223.xml"||System.IO.Path.GetFileName(old)=="settings-v224.xml"||System.IO.Path.GetFileName(old)=="settings-v225.xml"||System.IO.Path.GetFileName(old)=="settings-v226.xml"||System.IO.Path.GetFileName(old)=="settings-v227.xml"||System.IO.Path.GetFileName(old)=="settings-v228.xml"||System.IO.Path.GetFileName(old)=="settings-v229.xml"||System.IO.Path.GetFileName(old)=="settings-v230.xml"||System.IO.Path.GetFileName(old)=="settings-v231.xml"||System.IO.Path.GetFileName(old)=="settings-v232.xml"||System.IO.Path.GetFileName(old)=="settings-v233.xml"||System.IO.Path.GetFileName(old)=="settings-v234.xml"||System.IO.Path.GetFileName(old)=="settings-v235.xml"||System.IO.Path.GetFileName(old)=="settings-v236.xml"||System.IO.Path.GetFileName(old)=="settings-v237.xml"||System.IO.Path.GetFileName(old)=="settings-v238.xml"||System.IO.Path.GetFileName(old)=="settings-v239.xml"||System.IO.Path.GetFileName(old)=="settings-v240.xml"||System.IO.Path.GetFileName(old)=="settings-v241.xml"||System.IO.Path.GetFileName(old)=="settings-v242.xml"||System.IO.Path.GetFileName(old)=="settings-v243.xml"||System.IO.Path.GetFileName(old)=="settings-v244.xml"||System.IO.Path.GetFileName(old)=="settings-v245.xml"||System.IO.Path.GetFileName(old)=="settings-v254.xml"||System.IO.Path.GetFileName(old)=="settings-v253.xml"||System.IO.Path.GetFileName(old)=="settings-v252.xml"||System.IO.Path.GetFileName(old)=="settings-v251.xml"||System.IO.Path.GetFileName(old)=="settings-v250.xml"||System.IO.Path.GetFileName(old)=="settings-v249.xml"||System.IO.Path.GetFileName(old)=="settings-v248.xml"||System.IO.Path.GetFileName(old)=="settings-v247.xml"||System.IO.Path.GetFileName(old)=="settings-v246.xml")?0:MarginSpace;
     Left=Math.Max(SystemParameters.VirtualScreenLeft,Math.Min(SystemParameters.VirtualScreenLeft+SystemParameters.VirtualScreenWidth-(W+2*MarginSpace),x-shift))-ExtraX;
     Top=Math.Max(SystemParameters.VirtualScreenTop,Math.Min(SystemParameters.VirtualScreenTop+SystemParameters.VirtualScreenHeight-(H+2*MarginSpace),y-shift))-ExtraY;}
    Topmost=(string)root.Attribute("top")=="1";
@@ -445,8 +482,8 @@ sealed partial class LensWindow : Window {
   Check(orb.ContextMenu==null&&settingDisk.ContextMenu==null&&closeCue.Visibility==Visibility.Collapsed,"no context menu on either sphere");
  } static void Check(bool state,string why){if(!state)throw new InvalidOperationException(why);}
  public void SelfTest(string file) { testShortcutArchive=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(file)),"QA","StoredLinks");
-  var helper=new System.Windows.Interop.WindowInteropHelper(this); helper.EnsureHandle();VerifyPassiveWindow(helper.Handle);TestTray();TestLayoutDimensions();TestLauncherRayLength(file);TestSharedRayLength(file);TestParallelArcs(file);TestFullNativeTrayWindow(file);TestUserGeometry230(file);TestPopupDismiss(helper.Handle);TestFocusHazePriority(helper.Handle);
-  Check(Title=="DUGA 2.48","new product name");
+  var helper=new System.Windows.Interop.WindowInteropHelper(this); helper.EnsureHandle();VerifyPassiveWindow(helper.Handle);TestTray();TestLayoutDimensions();TestLauncherRayLength(file);TestSharedRayLength(file);TestParallelArcs(file);TestFullNativeTrayWindow(file);TestUserGeometry230(file);TestPopupDismiss(helper.Handle);TestFocusHazePriority(helper.Handle);TestSoftAndFocus(file);LiveLightTest(file);BranchAxisTest(file);
+  Check(Title=="DUGA 2.74","new product name");TestWidgetFleet(file);
   Check(!open&&items[0].Visibility==Visibility.Collapsed,"initial state");
   Check(!SphereDragged(new Point(10,10),new Point(14,14))&&SphereDragged(new Point(10,10),new Point(10,15)),"drag threshold separates clicks and moves");
   Check(ApplyNativeMask(),"native mask SetWindowRgn collapsed");Check(NativeIncludes(new Point(132,132)),"native mask center");Check(!NativeIncludes(new Point(5,5))&&!NativeIncludes(centers[0]),"native mask collapsed excludes transparent area");
@@ -464,9 +501,9 @@ sealed partial class LensWindow : Window {
   RenderMotion(.50);Check(wires[0].StrokeDashOffset/spans[0]<wires[3].StrokeDashOffset/spans[3]&&items[0].Opacity==0,"stagger / no early shortcut");
   RenderMotion(.87);Check(items[0].Opacity>0&&items[3].Opacity==0&&!items[3].IsHitTestVisible,"light after arrival");
   RenderMotion(1);
-  Check(moreQuick.Visibility==Visibility.Visible&&addQuick.Visibility==Visibility.Visible&&items[4].Visibility==Visibility.Collapsed,"second row starts hidden; add available");
+  Check(addQuick.Visibility==Visibility.Visible&&items[4].Visibility==Visibility.Visible&&items[4].IsHitTestVisible,"all occupied root slots open immediately; add available");
   for(int j=0;j<4;j++){targets.Add("notepad.exe");labels.Add("Sample "+j);}
-  RefreshPage();SetMore(true);Check(items[7].Visibility==Visibility.Visible&&items[7].IsHitTestVisible&&tips[7].Opacity>0,"all eight shortcuts reachable");
+  RefreshPage();Check(items[7].Visibility==Visibility.Visible&&items[7].IsHitTestVisible&&tips[7].Opacity>0,"all eight shortcuts reachable");
   Check(wires[7].StrokeDashOffset==0&&InHoverRoute(centers[7]),"secondary wire and hover route");
   Check(ApplyNativeMask()&&!NativeIncludes(new Point(181,218))&&NativeIncludes(new Point(132,66)),"native mask excludes interspace but keeps visible stroke");
   for(int j=0;j<4;j++)Links(1).Add(new Branch("Item "+j,j==0?"explorer.exe":j==1?"ms-settings:":j==2?"notepad.exe":"https://www.google.com/"));
@@ -502,7 +539,7 @@ sealed partial class LensWindow : Window {
   dark.Render(scene);
   var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(dark));using(var w=File.Create(file)){encoder.Save(w);}
   ChangePage(1);Check(Pages==2&&VisibleCount==1&&items[0].Visibility==Visibility.Visible&&items[1].Visibility==Visibility.Collapsed&&wires[1].Opacity==0,"pagination");
-  ChangePage(-1);Check(VisibleCount==8&&items[3].Visibility==Visibility.Visible&&items[7].Visibility==Visibility.Collapsed,"return page");
+  ChangePage(-1);Check(VisibleCount==8&&items[3].Visibility==Visibility.Visible&&items[7].Visibility==Visibility.Visible&&items[7].IsHitTestVisible,"return page shows all eight");
   ApplyOpacity(.8);Check(Math.Abs(((UIElement)orb.Content).Opacity-.8)<.001,"opacity");
   var right=new MouseButtonEventArgs(Mouse.PrimaryDevice,0,MouseButton.Right){RoutedEvent=UIElement.MouseRightButtonUpEvent};
   orb.RaiseEvent(right);
@@ -511,10 +548,10 @@ sealed partial class LensWindow : Window {
   Check(wires[0].Opacity>0&&items[0].IsHitTestVisible&&settingDisk.Width==96&&settingDisk.Visibility==Visibility.Visible&&orb.Visibility==Visibility.Collapsed,"larger matching lens and external arcs");
   DispatchSetting(0);Check(Math.Abs(glassOpacity-.70)<.001&&SettingName(0).Contains("70"),"settings opacity control");
   var top=Topmost;DispatchSetting(1);Check(top!=Topmost,"settings topmost control");DispatchSetting(1);
-  Check(ApplyNativeMask()&&NativeIncludes(new Point(132,171))&&!NativeIncludes(new Point(250,260)),"native mask includes settings and no background");
+  Check(ApplyNativeMask()&&NativeIncludes(new Point(132,171))&&!NativeIncludes(new Point(345,345)),"native mask includes settings and no background outside the relocated captions");
     foreach(double phase in new[]{0.0,.35,1.0}){
    RenderMotion(phase);
-   Check(orb.Visibility==Visibility.Collapsed&&settingDisk.Visibility==Visibility.Visible&&addQuick.Visibility==Visibility.Collapsed&&moreQuick.Visibility==Visibility.Collapsed,"settings owns the sphere and launcher controls are hidden for every frame");
+   Check(orb.Visibility==Visibility.Collapsed&&settingDisk.Visibility==Visibility.Visible&&addQuick.Visibility==Visibility.Collapsed,"settings owns the sphere and launcher controls are hidden for every frame");
    if(phase==.35)Check(wires[0].Opacity>0&&items[0].Opacity==0&&wires[0].StrokeDashOffset>0,"settings uses launcher timing: arc leads shortcut");
   }
   Check(items[6].IsHitTestVisible&&settingCaptions[6].Text==L10n.T("Автозапуск: выкл.","Startup: off"),"auto-start is exposed as a root setting");
@@ -532,8 +569,8 @@ sealed partial class LensWindow : Window {
   SetOpen(true);
   Check(!settingMode&&VisibleCount==8&&backQuick.Visibility==Visibility.Collapsed&&items[0].ContextMenu==null&&Canvas.GetLeft(items[0])==centers[0].X-20&&orb.Visibility==Visibility.Visible&&((Image)((Grid)items[0].Content).Children[2]).Source!=null,"back preserves launcher with local icons");
   Collapse();Check(!open&&items[3].Visibility==Visibility.Collapsed&&wires[3].Opacity==0&&!motionRunning,"collapse / no idle animation");
-  TestLauncherClose();TestVirtualShortcuts(file);TestRegression228();TestExternalDrop();TestThirdWing(file);TestDynamicWing(file);TestWingDistance();TestCommonRing(file);TestPagedWings(file);TestShortcutTrees(file);TestBackup(file);TestReplaceShortcut();TestTransfer();TestRevealModes();TestShortcutSearch();TestShortcutUndo();TestDesktopOrganizer(file);TestBrokenShortcutRepair(file);
-  TestOrbStyles(file);TestFocusBackdrop();
-  File.WriteAllText(file+".txt","PASS: third-ring photo and folder drops, independent continuous scroll, native hit region, replacement and undo; eight concentric shortcut sectors, adjustable nested gap and native scroll bands through the full icon rows with precise wheel deltas and held live dragging, favorite links with backup and undo, in-place repair of broken local targets; experimental Acrylic backdrop toggle, native click-through and no activation (compositor accepted="+focusCompositorAccepted+"); orb styles via View, translucent Frosted, backup and morph; independently toggle concurrent settings arcs and shortcut groups; no interior connectors in settings, command or shortcut cascades; shared ray slider grows root, shortcut groups, command trees and all three settings tiers live; migration preserves existing appearance; tray left/right paths, DPI-correct window size and complete native Settings arc, 34-DIP outside rays with flush joins; maximum 100 on four sliders grows the previous limits by 50 percent, prior sizes retained; all eight shortcut directions, root and nested cascades follow selected bearing, exact lower management branch reproduction; search for root, nested and virtual shortcuts; undo delete, replace and move; independent .lnk preservation, ordered multi-drop, centered wide tooltip, current geometry connection and More toggle; background-off pixel hit test, native region, label and icon toggle in both directions; centered camera lens, scale-correct rounded glyphs and eight redrawn vector icons; anonymous or named virtual groups, eight icon choices, backup and editing, configurable sphere, icons, arcs and rays; non-overlapping large controls, dynamic semicircle with 15 separated shortcuts, full backup, drop preview, Explorer file-drop copy with real .lnk fixture, full-arc rejection, no duplicate, preserved internal drag transfers, first slot, validated backup and atomic restore; 3 icon modes, separate outline/mono tint, optional icon background and RGB backup persistence; direct right-click, exclusive spheres throughout motion, collapsed return; radial settings branches, RGB preview/cancel/apply, and drag threshold; retained root and ancestor settings, matched circular radius, shared forward and reverse branch reveal, live radius for root and nested branches and styled sliders, short stems and native masks, staged animated exit and nested commands; passive hover, explicit mouse activation and no task-switch entry; temporary FocusHaze priority and restoration; DUGA tray, startup target and center wheel-click close; outside left/right clicks for shortcut menus and right-click for settings, safe shortcut replacement and radial shortcut commands; Win32 window region (closed/open/branch/settings); centered lens growth and reverse, delayed settings arcs, live native resize, settings actions/return, nested persistence and four-way fan, eight slots, auxiliary reveal, arc cues, quick add, clear background, pointer route, paging, opacity, no idle animation; DWM HRESULTs: "+ncResult+", "+transitionResult+", "+backdropResult+"");
+  TestLauncherClose();TestVirtualShortcuts(file);TestRegression228();TestExternalDrop();TestThirdWing(file);TestDynamicWing(file);TestWingDistance();TestCommonRing(file);TestPagedWings(file);TestShortcutTrees(file);TestBackup(file);TestReplaceShortcut();TestTransfer();TestShortcutMicroMotion();TestRevealModes();TestMotionStyles(file);TestRootAndCascadeMotion();TestEdgeFit(file);TestSidewaysSettings(file);TestArcClearance(file);TestShortcutSearch();TestShortcutUndo();TestDesktopOrganizer(file);TestBrokenShortcutRepair(file);
+  TestOrbStyles(file);TestWallpaperLight(file);TestPatterns(file);TestIdleFold(file);TestFocusBackdrop();
+  File.WriteAllText(file+".txt","PASS: collision-aware cascade layout and protected visible arcs; independent widget profile round-trip, native windows and monitor-relative topology; third-ring photo and folder drops, independent continuous scroll, native hit region, replacement and undo; eight concentric shortcut sectors, adjustable nested gap and native scroll bands through the full icon rows with precise wheel deltas and held live dragging, favorite links with backup and undo, in-place repair of broken local targets; experimental Acrylic backdrop toggle, native click-through and no activation (compositor accepted="+focusCompositorAccepted+"); 30-second per-widget idle folding; five selectable reflection shapes; monitor-local wallpaper sampling and moving reflections, exact static fallback and idle cache; eight orb styles via View, opacity at center, translucent glass, halo input and native masks, validated backups and morph; independently toggle concurrent settings arcs and shortcut groups; no interior connectors in settings, command or shortcut cascades; shared ray slider grows root, shortcut groups, command trees and all three settings tiers live; migration preserves existing appearance; tray left/right paths, DPI-correct window size and complete native Settings arc, 34-DIP outside rays with flush joins; maximum 100 on four sliders grows the previous limits by 50 percent, prior sizes retained; all eight shortcut directions, root and nested cascades follow selected bearing, exact lower management branch reproduction; search for root, nested and virtual shortcuts; undo delete, replace and move; independent .lnk preservation, ordered multi-drop, centered wide tooltip, current geometry connection and automatic full root reveal; background-off pixel hit test, native region, label and icon toggle in both directions; centered camera lens, scale-correct rounded glyphs and eight redrawn vector icons; anonymous or named virtual groups, eight icon choices, backup and editing, configurable sphere, icons, arcs and rays; non-overlapping large controls, dynamic semicircle with 15 separated shortcuts, full backup, drop preview, Explorer file-drop copy with real .lnk fixture, full-arc rejection, no duplicate, preserved internal drag transfers, first slot, validated backup and atomic restore; 3 icon modes, separate outline/mono tint, optional icon background and RGB backup persistence; direct right-click, exclusive spheres throughout motion, collapsed return; radial settings branches, RGB preview/cancel/apply, and drag threshold; retained root and ancestor settings, matched circular radius, shared forward and reverse branch reveal, live radius for root and nested branches and styled sliders, short stems and native masks, staged animated tray hide, native hide/reveal and explicit tray exit; complete caption regions with a stationary pointer; custom motion on launcher/settings main and nested rings; nested commands; passive hover, explicit mouse activation and no task-switch entry; passive normal-band dimmer protection and unaltered inactive material; DUGA tray, startup target and center wheel-click close; outside left/right clicks for shortcut menus and right-click for settings, safe shortcut replacement and radial shortcut commands; Win32 window region (closed/open/branch/settings); centered lens growth and reverse, delayed settings arcs, live native resize, settings actions/return, nested persistence and four-way fan, eight immediately visible slots, arc cues, quick add, clear background, pointer route, paging, opacity, no idle animation; DWM HRESULTs: "+ncResult+", "+transitionResult+", "+backdropResult+"");
  }
 }}

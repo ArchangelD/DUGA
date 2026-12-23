@@ -43,7 +43,7 @@ sealed partial class LensWindow {
    parkedSettings.Remove(target);
    // Clicking the root icon of an already-open branch toggles it off independently.
    foreach(var layer in earlier)RemoveLayerVisuals(layer);
-   QueueMask();return;
+   RefitOpenedSettings(false);RefreshCascade();QueueMask();return;
   }
   ParkSettingsPath();
   GoToSettingsPage(target);
@@ -66,13 +66,14 @@ sealed partial class LensWindow {
    parkedSettings.Add(entry.Key,new List<SettingLayer>(cascade));
    cascade.Clear();
   }
-  cascade.AddRange(selected);QueueMask();
+  cascade.AddRange(selected);ProtectLineGroups();QueueMask();
  }
  void RemoveParkedWing(int root){
   if(thirdRoot==root)CloseThirdWing();
   ParkedWing wing;
   if(!parkedWings.TryGetValue(root,out wing))return;
   if(wingDragRoot==root)EndWingDrag();
+  FinishWingOpening(wing.Strip);
   foreach(var visual in wing.Visuals)canvas.Children.Remove(visual);
   parkedWings.Remove(root);QueueMask();
  }
@@ -97,7 +98,7 @@ sealed partial class LensWindow {
  void ToggleWing(int root){
   if(parkedWings.ContainsKey(root)||(parallelArcs&&activeWing==root))CloseRingGroup(root);
   else if(activeWing==root){
-   RemoveWing();
+   RemoveWing();if(launcherEdgeFactor!=1){launcherEdgeFactor=1;ApplyLayoutDimensions();QueueMask();}
   }else{
    ShowWing(root);pinned=true;closeTimer.Stop();
   }
@@ -109,7 +110,7 @@ sealed partial class LensWindow {
    foreach(int root in parkedWings.Keys.ToArray())RemoveParkedWing(root);
    if(activeWing>=0&&wingStrip!=null&&wingStrip.Arc.Shared){int root=activeWing;int offset=(int)Math.Round(wingStrip.Target);RemoveWing();ShowWing(root,offset);}
   }
-  RefreshCascade();SaveSettings();
+  RefitOpenedSettings(false);RefreshCascade();SaveSettings();
  }
  void TestParallelArcs(string file){
   var keep=parallelArcs;var sizes=new XElement("lens");StoreLayoutDimensions(sizes);

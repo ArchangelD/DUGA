@@ -46,15 +46,21 @@ static class BackupCodec {
  }
  static void Validate(XElement root){
   Require(root!=null&&root.Name=="lens");
-  Shape(root,"format","version","x","y","top","opacity","iconLook","orbColor","orbStyle","iconColor","reveal","orbSize","buttonSize","arcRadius","rayLength","wingGap","sharedRayLength","parallelArcs","focusBackdrop","wallpaperContrast","iconBackground");
+  Shape(root,"format","version","x","y","top","opacity","iconLook","orbColor","orbStyle","softLightPattern","wallpaperReflections","liveReflections","reflectionPattern","iconColor","reveal","autoFold","orbSize","buttonSize","arcRadius","rayLength","wingGap","sharedRayLength","parallelArcs","focusBackdrop","wallpaperContrast","iconBackground","motionStyle");
   Require((string)root.Attribute("format")==Format&&(string)root.Attribute("version")=="1");
   Require(Math.Abs(Number(root,"x"))<=10000000&&Math.Abs(Number(root,"y"))<=10000000);
   double o=Number(root,"opacity");Require(o>=.7&&o<=1);
   Require(new[]{"0","1"}.Contains((string)root.Attribute("top")));
   Require(new[]{null,"0","1","2"}.Contains((string)root.Attribute("iconLook")));
-  Require(new[]{null,"0","1","2"}.Contains((string)root.Attribute("orbStyle")));
+  Require(new[]{null,"0","1","2","3","4"}.Contains((string)root.Attribute("reflectionPattern")));
+  Require(new[]{null,"0","1","2","3","4"}.Contains((string)root.Attribute("softLightPattern")));
+  Require(new[]{null,"0","1"}.Contains((string)root.Attribute("wallpaperReflections")));
+  Require(new[]{null,"0","1"}.Contains((string)root.Attribute("liveReflections")));
+  Require(new[]{null,"0","1","2","3","4","5","6","7"}.Contains((string)root.Attribute("orbStyle")));
   Require(new[]{null,"0","1","2","3"}.Contains((string)root.Attribute("wallpaperContrast")));
   Require(new[]{null,"0","1","2"}.Contains((string)root.Attribute("reveal")));
+  Require(new[]{null,"0","1"}.Contains((string)root.Attribute("autoFold")));
+  Require(new[]{null,"0","1","2","3"}.Contains((string)root.Attribute("motionStyle")));
     foreach(var key in new[]{"orbColor","iconColor"}){
    string color=(string)root.Attribute(key);Require(color==null||Regex.IsMatch(color,@"\A#[0-9A-Fa-f]{6}\z"));
   }

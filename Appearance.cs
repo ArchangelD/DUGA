@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -49,7 +50,8 @@ sealed partial class LensWindow {
   var image=(Image)grid.Children[2];
   bool colorWindows=iconLook==IconLook.Windows&&image.Visibility==Visibility.Visible;
   plate.Fill=iconBackground?(dark&&!colorWindows?BrushFrom("#90CCD6E0"):BrushFrom("#241D1E21")):ShortcutHitFill;
-  plate.Stroke=!iconBackground?Brushes.Transparent:button.IsMouseOver||button.IsKeyboardFocused?(Brush)BrushFrom("#8A8B92"):Linear("#19434447","#293A3C41");
+  plate.Stroke=!iconBackground?Brushes.Transparent:grid is IconPlateGrid?Linear("#19434447","#293A3C41"):button.IsMouseOver||button.IsKeyboardFocused?(Brush)BrushFrom("#8A8B92"):Linear("#19434447","#293A3C41");
+  var smooth=grid as IconPlateGrid;if(smooth!=null){smooth.HoverColor=dark?Color.FromRgb(57,65,76):Color.FromRgb(194,213,233);smooth.Refresh();}
   glyph.Stroke=tint.HasValue?(Brush)new SolidColorBrush(tint.Value):BrushFrom(button.IsMouseOver||button.IsKeyboardFocused?"#F2FAFF":"#CBD3E2");
  }
  void SetIconBackground(bool value){
@@ -75,7 +77,7 @@ sealed partial class LensWindow {
   iconBackground=(string)root.Attribute("iconBackground")!="0";
   int contrast;wallpaperContrast=int.TryParse((string)root.Attribute("wallpaperContrast"),out contrast)&&contrast>=0&&contrast<=3?(WallpaperContrast)contrast:WallpaperContrast.Custom;
   UpdateWallpaperBrushes();
-  LoadOrbStyle(root);LoadRevealMode(root);
+  LoadOrbStyle(root);LoadRevealMode(root);LoadMotionStyle(root);
   LoadLayoutDimensions(root);
   int value;iconLook=int.TryParse((string)root.Attribute("iconLook"),out value)&&value>=0&&value<=2?(IconLook)value:IconLook.Windows;
   iconTint=null;iconDraft=null;Color parsed;
@@ -89,7 +91,7 @@ sealed partial class LensWindow {
   if(focusBackdrop)root.SetAttributeValue("focusBackdrop","1");
   if(parallelArcs)root.SetAttributeValue("parallelArcs","1");
   root.SetAttributeValue("iconBackground",iconBackground?"1":"0");
-  StoreOrbStyle(root);StoreRevealMode(root);
+  StoreOrbStyle(root);StoreRevealMode(root);StoreMotionStyle(root);
   StoreLayoutDimensions(root);
   root.SetAttributeValue("iconLook",(int)iconLook);
   if(wallpaperContrast!=WallpaperContrast.Custom)root.SetAttributeValue("wallpaperContrast",(int)wallpaperContrast);
@@ -98,12 +100,13 @@ sealed partial class LensWindow {
  }
  static string Hex(Color c){return string.Format("#{0:X2}{1:X2}{2:X2}",c.R,c.G,c.B);}
  ImageSource PickIconArt(string target){return PickIconArt(target,iconLook);}
- ImageSource PickIconArt(string target,IconLook look){
+ ImageSource PickIconArt(string target,IconLook look,int pixelBucket=64){
   if(target==null)return null;
+  string key=target+"\u001f"+pixelBucket.ToString(System.Globalization.CultureInfo.InvariantCulture);
   ImageSource source;
-  if(!iconCache.TryGetValue(target,out source)){
+  if(!iconCache.TryGetValue(key,out source)){
    if(iconCache.Count>=96){iconCache.Clear();grayIcons.Clear();outlineIcons.Clear();}
-   source=ShortcutIcon.Load(target);iconCache[target]=source;
+   source=ShortcutIcon.Load(target,pixelBucket);iconCache[key]=source;
   }
   if(source==null||look==IconLook.Windows)return source;
   if(look==IconLook.Outline){
@@ -115,13 +118,49 @@ sealed partial class LensWindow {
   if(!grayIcons.TryGetValue(source,out gray)){gray=Desaturate(source as BitmapSource,EffectiveIconColor,BrightWhiteActive);grayIcons[source]=gray;}
   return gray;
  }
+ // Request a good original frame for the actual physical art size. Bucket changes
+ // are rare; animation does not change layout Width/Height and never re-extracts icons.
+ sealed class IconArtState{internal string Target;internal IconLook Look;internal int Bucket;}
+ static int ArtBucket(Image art){
+  var dpi=VisualTreeHelper.GetDpi(art);
+  double w=double.IsNaN(art.Width)?Math.Max(22,art.ActualWidth):art.Width;
+  double h=double.IsNaN(art.Height)?Math.Max(22,art.ActualHeight):art.Height;
+  return ShortcutIcon.Bucket((int)Math.Ceiling(Math.Max(w*dpi.DpiScaleX,h*dpi.DpiScaleY)*1.25));
+ }
+ ImageSource SelectIconArt(Image art,string target,IconLook look){
+  var state=art.Tag as IconArtState;
+  if(state==null){
+   state=new IconArtState();art.Tag=state;
+   RenderOptions.SetBitmapScalingMode(art,BitmapScalingMode.HighQuality);
+   art.Loaded+=(sender,args)=>RefreshIconArt(art);
+   art.SizeChanged+=(sender,args)=>RefreshIconArt(art);
+  }
+  state.Target=target;state.Look=look;state.Bucket=ArtBucket(art);
+  return PickIconArt(target,look,state.Bucket);
+ }
+ void RefreshIconArt(Image art){
+  var state=art.Tag as IconArtState;if(state==null||state.Target==null)return;
+  int bucket=ArtBucket(art);if(bucket==state.Bucket)return;
+  state.Bucket=bucket;var image=PickIconArt(state.Target,state.Look,bucket);
+  art.Source=image;art.Visibility=image==null?Visibility.Collapsed:Visibility.Visible;
+  var grid=art.Parent as Grid;if(grid!=null&&grid.Children.Count==3)
+   grid.Children[1].Visibility=image==null?Visibility.Visible:Visibility.Collapsed;
+ }
+ void RefreshVisibleIconResolution(){
+  foreach(var button in canvas.Children.OfType<Button>()){
+   var grid=button.Content as Grid;if(grid!=null&&grid.Children.Count==3&&grid.Children[2] is Image){RefreshIconArt((Image)grid.Children[2]);RefreshIconPlate(grid);}
+  }
+  if(favoriteStrip!=null)foreach(var button in favoriteStrip.Children.OfType<Button>()){
+   var grid=button.Content as Grid;if(grid!=null&&grid.Children.Count==3&&grid.Children[2] is Image){RefreshIconArt((Image)grid.Children[2]);RefreshIconPlate(grid);}
+  }
+ }
  static BitmapSource OutlineIcon(BitmapSource b,Color? tint=null,bool bright=false){
   if(b==null)return null;
   var raw=b.Format==PixelFormats.Bgra32?b:new FormatConvertedBitmap(b,PixelFormats.Bgra32,null,0);
   int w=raw.PixelWidth,h=raw.PixelHeight,stride=w*4;
   if(w<2||h<2)return null;
   byte[] input=new byte[stride*h],result=new byte[stride*h];raw.CopyPixels(input,stride,0);
-  int[] dx={-1,1,0,0},dy={0,0,-1,1};var c=tint??LightGlyph;
+  int r=Math.Max(1,(int)Math.Round(Math.Min(w,h)/40.0));int[] dx={-r,r,0,0},dy={0,0,-r,r};var c=tint??LightGlyph;
   for(int y=0;y<h;y++)for(int x=0;x<w;x++){
    int i=y*stride+x*4,a=input[i+3];if(a<28)continue;
    int edge=0,detail=0;
@@ -187,6 +226,7 @@ sealed partial class LensWindow {
    if(button==null)continue;var grid=(Grid)button.Content;
    ApplyOrbSurface(grid,color);
   }
+  SyncLight();
  }
  public void ExportAppIcon(string file){
   var art=(Grid)RoundButton(54,true,"M12 12").Content;

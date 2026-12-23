@@ -42,14 +42,17 @@ sealed partial class LensWindow {
   menu.Closed+=(s,e)=>{if(trackedPopup==menu){trackedPopup=null;SyncPopupInput();}};
  }
  void SyncPopupInput(){
+  IdleState(false);
   if(testMode)return;
   bool want=!shortcutOrganizerOpen&&(trackedPopup!=null||settingMode||CommandsOpen||FocusBackdropReceivesOutsideClick);
+  if(ManagedWidget){popupInputRegistered=want;SyncFleetRawInput();return;}
   if(want==popupInputRegistered)return;
   if(want)popupInputRegistered=RegisterPopupInput(new WindowInteropHelper(this).Handle,true);
   else{RegisterPopupInput(IntPtr.Zero,false);popupInputRegistered=false;}
  }
  void StopPopupInput(){
   trackedPopup=null;
+  if(ManagedWidget){popupInputRegistered=false;SyncFleetRawInput();return;}
   if(!popupInputRegistered)return;
   RegisterPopupInput(IntPtr.Zero,false);popupInputRegistered=false;
  }

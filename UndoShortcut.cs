@@ -10,12 +10,11 @@ sealed partial class LensWindow {
   public string[] Names,Targets,Favorites;
   public List<Branch>[] Branches;
   public int Page;
-  public bool More;
  }
  ShortcutUndo shortcutUndo;
  bool CanUndoShortcutEdit {get{return shortcutUndo!=null&&!exiting&&draggingItem==null&&!menuOpen;}}
  void RememberShortcutEdit(){
-  var snapshot=new ShortcutUndo{Names=labels.ToArray(),Targets=targets.ToArray(),Favorites=favoriteTargets.ToArray(),Branches=new List<Branch>[labels.Count],Page=page,More=moreOpen};
+  var snapshot=new ShortcutUndo{Names=labels.ToArray(),Targets=targets.ToArray(),Favorites=favoriteTargets.ToArray(),Branches=new List<Branch>[labels.Count],Page=page};
   for(int i=0;i<snapshot.Branches.Length;i++){
    var group=new List<Branch>();
    if(i<branches.Count)foreach(var link in branches[i])group.Add(link.DeepCopy());
@@ -33,7 +32,6 @@ sealed partial class LensWindow {
   favoriteTargets.Clear();favoriteTargets.AddRange(snapshot.Favorites);
   branches.Clear();branches.AddRange(snapshot.Branches);
   page=Math.Max(0,Math.Min(snapshot.Page,Pages-1));
-  moreOpen=!settingMode&&open&&snapshot.More&&VisibleCount>4;
   RefreshPage();
   SaveSettings();
   return true;

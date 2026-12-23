@@ -64,7 +64,6 @@ sealed partial class LensWindow {
   CloseShortcutCommands(false);
   RefreshPage();
   pinned=true;closeTimer.Stop();SetOpen(true);
-  if(item.Slot%8>=4)SetMore(true);
   int requested=item.Child<0?0:WingOffsetForChild(item.Slot,item.Child);
   ShowWing(item.Slot%8,requested);
   if(item.Child>=0&&item.Child<Links(item.Slot).Count){

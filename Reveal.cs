@@ -15,15 +15,17 @@ sealed partial class LensWindow {
  [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr hwnd,int id,uint modifiers,uint vk);
  [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hwnd,int id);
  bool RevealOnHover {get{return !suppressHover&&sphereMorphDisk==null&&!settingMode&&!exiting&&revealMode==LensRevealMode.Hover;}}
- bool RevealHotkeyAvailable {get{return testMode||revealHotkeyWindow!=IntPtr.Zero;}}
+ bool RevealHotkeyAvailable {get{return testMode||(ManagedWidget?fleetHost!=null&&fleetHost.revealHotkeyWindow!=IntPtr.Zero:revealHotkeyWindow!=IntPtr.Zero);}}
  string RevealModeLabel {get{return revealMode==LensRevealMode.Hover?L10n.T("Наведение","Hover"):revealMode==LensRevealMode.Click?L10n.T("Клик","Click"):RevealHotkeyAvailable?RevealShortcut:L10n.T("Клик (клавиши заняты)","Click (hotkey unavailable)");}}
  bool EnsureRevealHotkey(){
+  if(ManagedWidget)return EnsureFleetReveal();
   if(RevealHotkeyAvailable)return true;
   var hwnd=new WindowInteropHelper(this).Handle;
   if(hwnd==IntPtr.Zero||!RegisterHotKey(hwnd,RevealHotkeyId,RevealModifiers,RevealVirtualKey))return false;
   revealHotkeyWindow=hwnd;return true;
  }
  void ReleaseRevealHotkey(){
+  if(ManagedWidget){SyncFleetReveal();return;}
   if(revealHotkeyWindow==IntPtr.Zero)return;
   UnregisterHotKey(revealHotkeyWindow,RevealHotkeyId);
   revealHotkeyWindow=IntPtr.Zero;
@@ -55,12 +57,12 @@ sealed partial class LensWindow {
   return true;
  }
  void LoadRevealMode(XElement root){
-  int value;
+  LoadIdle(root);int value;
   revealMode=int.TryParse((string)root.Attribute("reveal"),out value)&&value>=0&&value<=2?(LensRevealMode)value:LensRevealMode.Hover;
   if(IsLoaded&&!testMode)SyncRevealHotkey();
  }
  void StoreRevealMode(XElement root){
-  root.SetAttributeValue("reveal",(int)revealMode);
+  StoreIdle(root);root.SetAttributeValue("reveal",(int)revealMode);
  }
  void AddRevealTrayMenu(Forms.ContextMenuStrip root){
   var entry=new Forms.ToolStripMenuItem(L10n.T("Раскрытие ярлыков","Reveal shortcuts"));
@@ -68,15 +70,16 @@ sealed partial class LensWindow {
   for(int i=0;i<names.Length;i++){
    var mode=(LensRevealMode)i;
    var item=new Forms.ToolStripMenuItem(names[i]);
-   item.Click+=(s,e)=>ApplyRevealMode(mode);
+   item.Click+=(s,e)=>{var w=IsFleetHost?PreferredWidget():this;if(w!=null)w.ApplyRevealMode(mode);};
    entry.DropDownItems.Add(item);
   }
   entry.DropDownOpening+=(s,e)=>{
+   var w=IsFleetHost?PreferredWidget():this;if(w==null)w=this;
    for(int i=0;i<entry.DropDownItems.Count;i++){
     var item=(Forms.ToolStripMenuItem)entry.DropDownItems[i];
-    item.Checked=(int)revealMode==i;
+    item.Checked=(int)w.revealMode==i;
    }
-   entry.DropDownItems[2].Text=RevealHotkeyAvailable||revealMode!=LensRevealMode.Hotkey?names[2]:names[2]+L10n.T(" — занято, доступен клик"," — unavailable; click instead");
+   entry.DropDownItems[2].Text=w.RevealHotkeyAvailable||w.revealMode!=LensRevealMode.Hotkey?names[2]:names[2]+L10n.T(" — занято, доступен клик"," — unavailable; click instead");
   };
   root.Items.Add(entry);
  }

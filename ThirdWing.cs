@@ -41,10 +41,11 @@ sealed partial class LensWindow {
   var outer=strip.Arc;var axis=outer.Ray(i-strip.Offset);
   var total=OpenRingsBounds();var area=CascadeBounds();
   WingArc fallback=null;
-  double radius=WingBandOuter(outer)+12,stem=7.5+(layoutSize[3]-14)*.45;
+  double naturalRadius=WingBandOuter(outer)+Math.Max(3,12+GapAdjustment),desiredStem=7.5+(layoutSize[3]-14)*.45;
   double w=Math.Min(FullW,area.IsEmpty?FullW:area.Width),h=Math.Min(FullH,area.IsEmpty?FullH:area.Height);
   for(int count=Math.Min(WingPageSize,wanted);count>=1;count--){
    for(double size=outer.IconSize;;size=Math.Max(Math.Min(24,outer.IconSize),size-8)){
+    foreach(double stem in new[]{desiredStem,Math.Max(3,desiredStem*.5),3.0}.Distinct())foreach(double radius in new[]{naturalRadius,outer.Orbit+outer.IconSize/2+6}.Distinct()){
     double orbit=radius+size/2+stem;
     double step=2*Math.Asin(Math.Min(.99,(size+8)/(2*orbit)))*180/Math.PI;
     double half=(count-1)*step/2;
@@ -52,8 +53,9 @@ sealed partial class LensWindow {
      double rail=Math.Max(7,half+step*.55);
      var candidate=new WingArc(outer.Center,axis,count,orbit,half,size,stem,rail,rail,-half,half);
      var bounds=WingBounds(candidate);bounds.Union(total);
-     if(bounds.Width<=w&&bounds.Height<=h&&bounds.Left>=-FrameX&&bounds.Top>=-FrameY&&bounds.Right<=W+FrameX&&bounds.Bottom<=H+FrameY)return candidate;
+     if((area.IsEmpty||area.Contains(bounds))&&bounds.Width<=w&&bounds.Height<=h&&bounds.Left>=-FrameX&&bounds.Top>=-FrameY&&bounds.Right<=W+FrameX&&bounds.Bottom<=H+FrameY)return candidate;
      fallback=candidate;
+    }
     }
     if(size<=24)break;
    }
@@ -61,11 +63,22 @@ sealed partial class LensWindow {
   return fallback;
  }
  void ShowThirdWing(int root,Branch parent,int child=-1){
+  IdleState(true);
   if(!open||settingMode||parent==null)return;
   var strip=SecondStrip(root);
   int index=strip==null?-1:strip.Links.IndexOf(parent);
   if(index<0)return;
   var arc=PlanThirdWing(root,parent,parent.Children.Count);
+  var area=CascadeBounds();
+  if((!testMode||edgeTestArea.HasValue)&&arc!=null&&!area.IsEmpty&&!area.Contains(WingBounds(arc))){
+   var offsets=CaptureWingOffsets();if(offsets.ContainsKey(root)){
+    offsets[root]=Math.Max(0,index);
+    RebuildWingRing(offsets,root,-1,0,Math.Max(45,WantedWingIconSize*.65));
+    strip=SecondStrip(root);index=strip==null?-1:strip.Links.IndexOf(parent);
+    arc=index<0?null:PlanThirdWing(root,parent,parent.Children.Count);
+   }
+  }
+  if((!testMode||edgeTestArea.HasValue)&&arc!=null&&!area.IsEmpty&&!area.Contains(WingBounds(arc))){ShowHint(L10n.T("Мало места для третьего кольца. Уменьши размеры.","Not enough room for the third ring. Reduce the sizes."),centers[root]);return;}
   var bounds=OpenRingsBounds();
   bool refresh=thirdRoot==root&&thirdParent==parent;
   int previous=refresh&&thirdStrip!=null?(int)Math.Round(thirdStrip.Target):0;
@@ -75,16 +88,19 @@ sealed partial class LensWindow {
   thirdStrip=new WingStrip{Links=parent.Children,Arc=arc,Anchor=arc.Center};
   thirdStrip.Target=BoundOffset(child<0?previous:child-arc.Count/2,thirdStrip.Max);
   bounds.Union(WingBounds(arc));KeepOpenedBranchOnScreen(bounds);
-  foreach(var rail in WingRails(arc,BrightWhiteActive?1:.64)){
-   thirdVisuals.Add(rail.Path);if(!refresh)AnimateWingRail(rail,0,180);
+  bool custom=!refresh&&UseCustomWingMotion;
+  thirdStrip.Rails=WingRails(arc,BrightWhiteActive?1:.64).ToArray();
+  foreach(var rail in thirdStrip.Rails){
+   thirdVisuals.Add(rail.Path);if(!refresh&&!custom)AnimateWingRail(rail,0,180);
   }
   if(thirdStrip.Max>0)AddWingDragRail(ThirdWingId,arc,thirdVisuals);
-  DrawThirdWing(thirdStrip.Target,!refresh);
-  outsideSince=-1;
+  DrawThirdWing(thirdStrip.Target,!refresh&&!custom);
+  if(custom)StartWingOpening(thirdStrip,thirdAnchor);
+  ProtectLineGroups();outsideSince=-1;
  }
  void CloseThirdWing(){
   if(thirdStrip==null)return;
-  StopThirdScroll();
+  StopThirdScroll();FinishWingOpening(thirdStrip);
   thirdStrip=null;thirdRoot=-1;thirdParent=null;
   if(wingDragRoot==ThirdWingId)EndWingDrag();
   if(wingWheelRoot==ThirdWingId){wingWheelRoot=-1;wingWheelRemainder=0;}
@@ -141,6 +157,7 @@ sealed partial class LensWindow {
    };replace.Items.Add(item);
   }
   menu.Items.Add(replace);
+  menu.Items.Add(AddToArcMenu(parent.Children.Count<WingLimit,folder=>PickThirdTarget(root,parent,folder)));
   var favorite=new MenuItem{Header=FavoriteAction(leaf.Target)};favorite.Click+=(s,e)=>ToggleFavorite(leaf.Target);menu.Items.Add(favorite);
   var remove=new MenuItem{Header=L10n.T("Убрать ярлык","Remove shortcut")};
   remove.Click+=(s,e)=>{

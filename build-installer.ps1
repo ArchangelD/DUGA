@@ -1,6 +1,6 @@
-param(
+﻿param(
  [Parameter(Mandatory=$true)][string]$AppExe,
- [string]$Version = '2.48',
+ [string]$Version = '2.74',
  [string]$MakeNSIS = 'makensis.exe',
  [string]$CoreExe
 )
